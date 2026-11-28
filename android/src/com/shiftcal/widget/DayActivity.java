@@ -42,7 +42,7 @@ import java.util.Map;
  */
 public class DayActivity extends Activity {
     private static final DateTimeFormatter T = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
-    private static final int HOUR_DP = 46, LABEL_DP = 46;
+    private static final int HOUR_DP = 46, LABEL_DP = 46, TOP_DP = 10;
     private Prefs p; private Pal pal; private ZoneId zone;
     private LocalDate cur;
     private int keepY = -1;
@@ -297,8 +297,9 @@ public class DayActivity extends Activity {
     /** One day's 24 hours, with each event placed and sized by its start and end. */
     private View timeline(LocalDate day, List<Events.Item> items, int panelW, boolean main, int panel) {
         int hourH = dp(HOUR_DP), labelW = main ? dp(LABEL_DP) : dp(4), pad = dp(4);
+        final int top0 = dp(TOP_DP), labH = Math.max(dp(16), Math.round(1.4f * TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11, getResources().getDisplayMetrics())));   // y of midnight's line; hour labels sit centred on their line (v3.29)
         FrameLayout tl = new FrameLayout(this);
-        tl.setMinimumHeight(24 * hourH + dp(8));
+        tl.setMinimumHeight(24 * hourH + top0 + labH / 2);
         for (int h = 0; h <= 24; h++) {
             View line;
             FrameLayout.LayoutParams l;
@@ -309,19 +310,20 @@ public class DayActivity extends Activity {
                     float dn = getResources().getDisplayMetrics().density, y = getHeight() / 2f;
                     PenBox.pen(c, pp, new java.util.Random(sd), dn * 2, y, getWidth() - dn * (4 + (sd % 5)), y, lw * dn, dn); } };
                 l = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4));
-                l.topMargin = h * hourH + dp(2);
+                l.topMargin = h * hourH + top0 - dp(2);
             } else {
                 line = new View(this); line.setBackgroundColor(Pal.alpha(pal.fg, 0x1E));
                 l = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.7f)));
-                l.topMargin = h * hourH + dp(4);
+                l.topMargin = h * hourH + top0 - Math.max(1, dp(0.7f)) / 2;
             }
             l.leftMargin = main ? labelW - dp(4) : 0;
             tl.addView(line, l);
             if (main && h < 24) {
                 String lab = ShiftWidget.H12 ? ((h % 12 == 0 ? 12 : h % 12) + (h < 12 ? "am" : "pm")) : String.format(Locale.ROOT, "%02d:00", h);
-                TextView t = text(lab, 11, pal.muted, false); t.setGravity(Gravity.RIGHT);
-                FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(labelW - dp(8), ViewGroup.LayoutParams.WRAP_CONTENT);
-                tp.topMargin = h * hourH + dp(6); tl.addView(t, tp);
+                TextView t = text(lab, 11, pal.muted, false); t.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+                t.setIncludeFontPadding(false); t.setPadding(0, 0, 0, 0); t.setMaxLines(1);
+                FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(labelW - dp(8), labH);
+                tp.topMargin = h * hourH + top0 - labH / 2; tl.addView(t, tp);
             }
         }
         long ds = day.atStartOfDay(zone).toInstant().toEpochMilli();
@@ -350,7 +352,7 @@ public class DayActivity extends Activity {
         int avail = panelW - labelW - pad;
         for (int i = 0; i < n; i++) {
             final Events.Item it = timed.get(i);
-            int top = Math.round(s[i] / 60f * hourH) + dp(4), hgt = Math.max(dp(20), Math.round((e[i] - s[i]) / 60f * hourH) - dp(2));
+            int top = Math.round(s[i] / 60f * hourH) + top0, hgt = Math.max(dp(20), Math.round((e[i] - s[i]) / 60f * hourH) - dp(2));
             LinearLayout block = new LinearLayout(this);
             block.setBackground(box(Pal.mix(panel, it.color, it.cancelled ? 0.2f : 0.5f), 3, true, true, it.begin / 60000 + i));
             block.setClipToOutline(!pen);
@@ -383,7 +385,7 @@ public class DayActivity extends Activity {
             ZonedDateTime now = ZonedDateTime.now(zone);
             View nowLine = new View(this); nowLine.setBackgroundColor(pal.accent);
             FrameLayout.LayoutParams nl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2));
-            nl.topMargin = Math.round((now.getHour() * 60 + now.getMinute()) / 60f * hourH) + dp(4); nl.leftMargin = labelW - dp(4);
+            nl.topMargin = Math.round((now.getHour() * 60 + now.getMinute()) / 60f * hourH) + top0; nl.leftMargin = labelW - dp(4);
             tl.addView(nowLine, nl);
         }
         return tl;
