@@ -112,6 +112,13 @@ Hand-inked scene variants (`scene_ink`, `scene_*_ink.xml`: pastel colours, wobbl
 - Extras: a soft shadow under the line, and a dot at the start.
 - Colour: the theme's time-line colour, the text colour, red, white or black.
 
+## v3.29
+
+- **Stays on the rolling view.** The arrows now move the rolling view a week at a time instead of switching it to a full month. Tapping the dates at the top only peeks at the month: it goes back to the rolling view by itself after 10 minutes untouched, or when you tap today's date. A rolling view moved with the arrows also comes back to this week after 10 minutes. One-off update: the view is set back to rolling (phone and control panel), and a 7-day past strip becomes 2 days. "A week at a time" no longer forces a whole week of past days; it uses your Past days number.
+- **Settings fold away.** Every group in the phone's settings is a heading you tap to open or fold (closed to start, and the phone remembers). Open all / Fold all buttons at the top. New groups: Event text and sizes, Today's box and time line, Holidays and trips, Picture and header, Calendar sheet and pen lines, Texture and lettering, Comic page, Day view, Fonts and corners.
+- **Highlight colour on every event.** Why it looked random before: the code was only coloured when the title started with 2 to 5 capital letters (ACT, EPA), and a colour was quietly darkened on light event blocks so it could read, so a white ACT turned grey or black on pale events. Now: your own colour is used exactly on every event, codes from your code colours (MBe and the like) count too, and a new setting picks what is highlighted: the code, the first word of every event, or the main title (the part before a " - " or the hours). Key hl = code | first | title (phone: Event colours > Highlight; panel: same place as before).
+- **Day view:** each time label is centred on its hour line.
+
 ## v3.28
 
 - Fix: v3.27's new layout for today's box crashed on the phone (a Java lambda the build can't convert), so the widget fell back to the old layout and the time line was still wrong. Now it runs.

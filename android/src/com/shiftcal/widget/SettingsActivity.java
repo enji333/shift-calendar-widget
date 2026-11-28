@@ -77,7 +77,8 @@ public class SettingsActivity extends Activity {
         final int keepY = sv == null ? 0 : sv.getScrollY();
         sv = new ScrollView(this);
         sv.setFitsSystemWindows(true);
-        box = new LinearLayout(this);
+        box = root = new LinearLayout(this);
+        bodies.clear(); heads.clear();
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(16), dp(20), dp(40));
         box.setFocusableInTouchMode(true);
@@ -116,7 +117,7 @@ public class SettingsActivity extends Activity {
 
         final String crash = p.s("crash", "");
         if (!crash.isEmpty()) {
-            section("Last problem");
+            section("Last problem", true);
             hint("The app hit an error. A screenshot of this helps get it fixed.");
             TextView ct = text(crash.length() > 900 ? crash.substring(0, 900) : crash, 11); ct.setTextIsSelectable(true); ct.setTypeface(Typeface.MONOSPACE); box.addView(ct);
             Button clr = new Button(this); clr.setText("Clear this");
@@ -129,7 +130,7 @@ public class SettingsActivity extends Activity {
         section("Layout");
         sub("What the widget shows");
         rebuildRadio("view", p.view(-1), new CharSequence[][] { { "rolling", "Rolling: a few past days, then the weeks ahead from today" }, { "month", "Full month, month by month (arrows move a month at a time)" } });
-        hint("Tapping the dates at the top of the widget also switches between the two.");
+        hint("Tapping the dates at the top of the widget peeks at the full month; it goes back to the rolling view by itself after 10 minutes, or when you tap today's date. The arrows move the rolling view a week at a time.");
         sub("First day of the week");
         radio("wk", p.s("wk", "sun"), new String[][] { { "sun", "Sunday" }, { "mon", "Monday" } });
         if (!"month".equals(p.view(-1))) {
@@ -146,6 +147,7 @@ public class SettingsActivity extends Activity {
             hint("Height of this week, next week and so on, as % of a full row (40 to 100), separated by commas. The last number repeats.");
             edit("tapc", p.s("tapc", "100,80,65,50,45,40"), "100,80,65,50,45,40", false);
         }
+        section("Event text and sizes");
         sub("How much each event shows");
         radio("density", p.density(), new String[][] { { "detailed", "Detailed: start time, wraps to 3 lines" }, { "compact", "Compact: title only, 1 line" } });
         sub("Event text size");
@@ -160,15 +162,6 @@ public class SettingsActivity extends Activity {
         sub("Clock");
         radio("clock", p.s("clock", "24"), new String[][] { { "24", "24-hour (17:00)" }, { "12", "12-hour (5pm)" } });
         if (p.timeline()) {
-            sub("Today's box (squish the past)");
-            toggle("sq", "Lay out today's box by time, with finished time squished up so what's coming gets more room", true);
-            hint("The time line always sits in the right place among today's events. Once the day is over, its box goes back to the normal layout.");
-            radioInt("sq_past", p.i("sq_past", 20), new String[][] { { "10", "Finished time shrinks to 10%" }, { "20", "20%" }, { "35", "35%" }, { "50", "50%" } });
-            radioInt("sq_font", p.i("sq_font", 75), new String[][] { { "100", "Finished events keep full-size text" }, { "75", "Text 75%" }, { "60", "Text 60%" } });
-            radioInt("sq_ramp", p.i("sq_ramp", 45), new String[][] { { "15", "Settle over 15 min after an event ends" }, { "45", "45 min" }, { "90", "90 min" } });
-            radio("sq_fin", p.s("sq_fin", "line"), new String[][] { { "line", "Finished events keep one line of text" }, { "strip", "Finished events shrink to a thin strip" } });
-            radioInt("sq_minl", p.i("sq_minl", 2), new String[][] { { "1", "Upcoming events keep 1 line" }, { "2", "Up to 2 lines" }, { "3", "Up to 3 lines" } });
-            toggle("sq_mid", "Run today's box to midnight (empty evening is a thin strip so the line keeps moving)", true);
             sub("Top of each day box is");
             radioInt("t0", p.dayStart(), new String[][] { { "-1", "Fit to that week's events" }, { "0", "Midnight" }, { "4", "4 am" }, { "6", "6 am" } });
         }
@@ -181,7 +174,29 @@ public class SettingsActivity extends Activity {
         radio("cancel", p.cancel(), new String[][] { { "show", "Show greyed and struck through" }, { "hide", "Hide" } });
         sub("Warnings");
         toggle("clash", "Red dot after the date when two timed events overlap (cancelled ones and reminders don't count)", true);
-        sub("Holidays and trips");
+        toggle("filtstar", "A * after the title while a filter is hiding events", true);
+
+        section("Today's box and time line");
+        if (p.timeline()) {
+            sub("Squish the past");
+            toggle("sq", "Lay out today's box by time, with finished time squished up so what's coming gets more room", true);
+            hint("The time line always sits in the right place among today's events. Once the day is over, its box goes back to the normal layout.");
+            radioInt("sq_past", p.i("sq_past", 20), new String[][] { { "10", "Finished time shrinks to 10%" }, { "20", "20%" }, { "35", "35%" }, { "50", "50%" } });
+            radioInt("sq_font", p.i("sq_font", 75), new String[][] { { "100", "Finished events keep full-size text" }, { "75", "Text 75%" }, { "60", "Text 60%" } });
+            radioInt("sq_ramp", p.i("sq_ramp", 45), new String[][] { { "15", "Settle over 15 min after an event ends" }, { "45", "45 min" }, { "90", "90 min" } });
+            radio("sq_fin", p.s("sq_fin", "line"), new String[][] { { "line", "Finished events keep one line of text" }, { "strip", "Finished events shrink to a thin strip" } });
+            radioInt("sq_minl", p.i("sq_minl", 2), new String[][] { { "1", "Upcoming events keep 1 line" }, { "2", "Up to 2 lines" }, { "3", "Up to 3 lines" } });
+            toggle("sq_mid", "Run today's box to midnight (empty evening is a thin strip so the line keeps moving)", true);
+        }
+        sub("Current-time line (across today's box)");
+        toggle("nowline", "Show the current-time line", true);
+        radioInt("nowh10", p.i("nowh10", 15), new String[][] { { "8", "Fine" }, { "15", "Thin" }, { "25", "Medium" }, { "40", "Thick" } });
+        radio("now_style", p.s("now_style", "plain"), new String[][] { { "plain", "Clean line" }, { "pen", "Fineliner (hand-drawn, a little wobble)" }, { "marker", "Felt marker (rough, layered strokes)" }, { "dash", "Dashed" }, { "dot", "Dotted" } });
+        toggle("now_shadow", "Soft shadow under the line", false);
+        toggle("now_dot", "Dot at the start of the line", false);
+        radio("now_col", p.s("now_col", "theme"), new String[][] { { "theme", "Colour: theme's time-line colour" }, { "ink", "Colour: same as the text" }, { "red", "Colour: red" }, { "white", "Colour: white" }, { "black", "Colour: black" } });
+
+        section("Holidays and trips");
         toggle("holfill", "Colour the whole day in the holiday's or trip's colour", true);
         radio("hol_style", p.s("hol_style", "solid"), new String[][] { { "solid", "Solid colour" }, { "fade", "Fade (strong at the top, melting away down the day)" } });
         toggle("holtrip", "Trips: any event lasting a day or more colours every day it covers", true);
@@ -190,14 +205,6 @@ public class SettingsActivity extends Activity {
         edit("hol_words", p.s("hol_words", Events.HOL_WORDS), "e.g. holiday, holidays, trip, annual leave", false);
         sub("Holiday colour strength");
         radioInt("hol_op", p.i("hol_op", 100), new String[][] { { "100", "Full" }, { "70", "Strong" }, { "45", "Light" } });
-        sub("Current-time line (across today's box)");
-        toggle("nowline", "Show the current-time line", true);
-        radioInt("nowh10", p.i("nowh10", 15), new String[][] { { "8", "Fine" }, { "15", "Thin" }, { "25", "Medium" }, { "40", "Thick" } });
-        radio("now_style", p.s("now_style", "plain"), new String[][] { { "plain", "Clean line" }, { "pen", "Fineliner (hand-drawn, a little wobble)" }, { "marker", "Felt marker (rough, layered strokes)" }, { "dash", "Dashed" }, { "dot", "Dotted" } });
-        toggle("now_shadow", "Soft shadow under the line", false);
-        toggle("now_dot", "Dot at the start of the line", false);
-        radio("now_col", p.s("now_col", "theme"), new String[][] { { "theme", "Colour: theme's time-line colour" }, { "ink", "Colour: same as the text" }, { "red", "Colour: red" }, { "white", "Colour: white" }, { "black", "Colour: black" } });
-        toggle("filtstar", "A * after the title while a filter is hiding events", true);
 
         section("Colours");
         sub("Colour scheme");
@@ -255,8 +262,10 @@ public class SettingsActivity extends Activity {
             int[] set = Pal.events(p);
             rules.add(new String[] { "", "palette".equals(p.colour()) ? Pal.str(set[rules.size() % set.length]) : SWATCHES[rules.size() % SWATCHES.length] }); saveRules(); buildRules(); } });
         box.addView(addRule);
-        sub("Colour of the code itself in the event text");
-        radio("code", p.code(), new String[][] { { "accent", "Palette highlight colour" }, { "event", "The event's own colour" }, { "text", "Same as the rest of the text" }, { "custom", "My own colour:" } });
+        sub("Highlight: what stands out at the start of each event");
+        radio("hl", p.s("hl", "code"), new String[][] { { "code", "The code (ACT, EPA, VW, MBe…), on every event that starts with one" }, { "first", "The first word of every event" }, { "title", "The main title of every event (the part before a \" - \" or the hours)" } });
+        sub("Highlight colour");
+        radio("code", p.code(), new String[][] { { "custom", "My own colour, exactly as picked, on every event:" }, { "accent", "Palette highlight colour (adjusted to read on light event blocks)" }, { "event", "The event's own colour" }, { "text", "Same as the rest of the text (just bold)" } });
         {
             LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(32), 0, 0, dp(4));
             final int cur = Pal.hex(p.s("c_code", ""), Pal.of(p).accent);
@@ -588,23 +597,55 @@ public class SettingsActivity extends Activity {
         box.addView(sb);
     }
     private final java.util.Map<String, View> jumps = new java.util.HashMap<String, View>();
-    static final String[] JUMPS = { "Looks", "Layout", "Events", "Colours", "Event colours", "Style", "Earnings", "Advanced" };
-    private void section(String s) {
-        TextView t = text(s.toUpperCase(), 13); t.setTypeface(Typeface.DEFAULT_BOLD); t.setLetterSpacing(0.08f);
-        t.setAlpha(0.7f); t.setPadding(0, dp(22), 0, dp(4)); box.addView(t);
-        jumps.put(s, t);
+    private final java.util.Map<String, LinearLayout> bodies = new java.util.LinkedHashMap<String, LinearLayout>();
+    private final java.util.Map<String, TextView> heads = new java.util.HashMap<String, TextView>();
+    private LinearLayout root;
+    /** v3.29: every section folds away. Tap its heading to open or close it; the phone remembers which are open. */
+    private void section(String s) { section(s, false); }
+    private void section(final String s, boolean openByDefault) {
+        box = root;
+        final TextView t = text("", 16); t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setPadding(dp(4), dp(14), dp(4), dp(14));
+        TypedValue tv = new TypedValue();
+        if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) t.setBackgroundResource(tv.resourceId);
+        View line = new View(this); line.setBackgroundColor(0x33888888);
+        root.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
+        root.addView(t);
+        final LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(6), 0, 0, dp(14));
+        final String key = "sec_" + s;
+        boolean open = p.i(key, openByDefault ? 1 : 0) == 1;
+        body.setVisibility(open ? View.VISIBLE : View.GONE);
+        headText(t, s, open);
+        t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            boolean nowOpen = body.getVisibility() != View.VISIBLE;
+            body.setVisibility(nowOpen ? View.VISIBLE : View.GONE);
+            p.sp.edit().putInt(key, nowOpen ? 1 : 0).apply();
+            headText(t, s, nowOpen);
+        } });
+        root.addView(body);
+        box = body;
+        jumps.put(s, t); bodies.put(s, body); heads.put(s, t);
     }
-    /** A row of buttons at the top that jump straight to each section. */
+    private void headText(TextView t, String s, boolean open) { t.setText((open ? "\u25BE  " : "\u25B8  ") + s); }
+    /** Open or fold every section at once. */
     private void jumpRow() {
-        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
         LinearLayout row = new LinearLayout(this);
-        for (final String j : JUMPS) {
-            Button b = new Button(this); b.setText(j); b.setAllCaps(false); b.setTextSize(13);
-            b.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
-                View t = jumps.get(j); if (t != null) sv.smoothScrollTo(0, Math.max(0, t.getTop() - dp(8))); } });
-            row.addView(b);
+        Button a = new Button(this); a.setText("Open all"); a.setAllCaps(false); a.setTextSize(13);
+        Button z = new Button(this); z.setText("Fold all"); z.setAllCaps(false); z.setTextSize(13);
+        a.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { foldAll(true); } });
+        z.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { foldAll(false); } });
+        row.addView(a); row.addView(z); box.addView(row);
+        hint("Tap a heading below to open or fold that group.");
+    }
+    private void foldAll(boolean open) {
+        android.content.SharedPreferences.Editor e = p.sp.edit();
+        for (java.util.Map.Entry<String, LinearLayout> en : bodies.entrySet()) {
+            en.getValue().setVisibility(open ? View.VISIBLE : View.GONE);
+            e.putInt("sec_" + en.getKey(), open ? 1 : 0);
+            TextView t = heads.get(en.getKey()); if (t != null) headText(t, en.getKey(), open);
         }
-        hs.addView(row); box.addView(hs);
+        e.apply();
     }
     /** A tick box that redraws the page, for ticks that show or hide other rows. */
     private void rebuildToggle(final String key, String label, boolean def) {
@@ -720,7 +761,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void style() {
-        section("Style");
+        section("Picture and header");
         sub("Picture");
         String sc = p.on("scene_off", false) ? "" : p.s("scene", "");
         if (Look.sceneRes(sc) != 0) {
@@ -754,6 +795,7 @@ public class SettingsActivity extends Activity {
         fontPick("tfont", "Title font", false, true);
         sub("Header height");
         radioInt("hh", p.i("hh", 30), new String[][] { { "30", "Normal" }, { "40", "Big" }, { "52", "Bigger" } });
+        section("Calendar sheet and pen lines");
         sub("Calendar sheet details");
         toggle("tyear", "Show the year after the month name, in the highlight colour", false);
         toggle("wktint", "Tint Saturday and Sunday boxes", false);
@@ -791,7 +833,7 @@ public class SettingsActivity extends Activity {
     }
     /** Print texture and lettering effects (v3.11). */
     private void texture() {
-        sub("Print texture");
+        section("Texture and lettering");
         hint("Grain, paper and halftone dots like a printed comic or risograph poster. They sit lightly over the whole widget; keep them low if small text gets hard to read.");
         sub("Grain");
         radioInt("grain", p.i("grain", 0), new String[][] { { "0", "None" }, { "20", "Fine" }, { "40", "Some" }, { "60", "Heavy" } });
@@ -814,7 +856,8 @@ public class SettingsActivity extends Activity {
         toggle("teffn", "Use the effect on the dates too (a badge becomes just the bounce)", false);
         toggle("evmono", "Black & white events (each colour becomes a grey of the same brightness)", false);
         sub("Cartoon boxes");
-        toggle("toon", "Thick outline and drop shadow on events (and on day boxes and header buttons when the calendar lines are drawn by hand, each day boxed)", false);        sub("Comic page");
+        toggle("toon", "Thick outline and drop shadow on events (and on day boxes and header buttons when the calendar lines are drawn by hand, each day boxed)", false);
+        section("Comic page");
         hint("Draws the whole month as one page of a hand-inked comic: busy days get wide panels, quiet days thin ones, and a run of empty days shares one panel. Shifts sit in caption boxes, other plans in hand-drawn shapes, past weeks fold into a \"Previously...\" strip with their pay. Tap a panel to open that day.");
         radio("page", p.s("page", ""), new String[][] { { "", "Off (normal calendar)" }, { "comic", "Comic page" } });
         radio("page_col", p.s("page_col", "soft"), new String[][] { { "soft", "Soft colours" }, { "vivid", "Vibrant colours" } });
@@ -822,7 +865,7 @@ public class SettingsActivity extends Activity {
     }
     /** The day view that opens when a day is tapped (v3.19): its own pen drawing, texture and fonts. */
     private void dayView() {
-        sub("Day view (when you tap a day)");
+        section("Day view (when you tap a day)");
         hint("The timeline that opens when you tap a day. Same as widget follows the widget's hand-drawn setting and texture.");
         sub("Lines");
         radio("dv_pen", p.s("dv_pen", "follow"), new String[][] { { "follow", "Same as widget" }, { "on", "Fine-line, hand drawn" }, { "off", "Clean (normal boxes)" } });
@@ -840,7 +883,7 @@ public class SettingsActivity extends Activity {
         fontPick("dv_f_txt", "Times, places and other text", false, true);
     }
     private void fontsAndShapes() {
-        sub("Fonts");
+        section("Fonts and corners");
         hint("Phone fonts are used as normal text. The other fonts (retro, hand-lettered, comic) are drawn as pictures, which works for the title, weekday names and dates. Events always use a phone font so they stay sharp and quick.");
         fontPick("f_dow", "Weekday names", true, true);
         toggle("dowbold", "Weekday names in bold", true);

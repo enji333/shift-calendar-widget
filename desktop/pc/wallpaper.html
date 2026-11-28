@@ -355,9 +355,9 @@ const DEFAULT_RULES = "ACT=#D50000\nEPA=#F4511E\nVW=#039BE5\nGPH=#F6BF26";
    def = what the phone uses when the setting is missing.
    ============================================================ */
 const DEF = {
-  view:"rolling", rows:4, past:7, roll:"daily", wk:"sun", taper:"some", tapc:"100,80,65,50,45,40", small_pct:45,
+  view:"rolling", rows:4, past:2, roll:"daily", wk:"sun", taper:"some", tapc:"100,80,65,50,45,40", small_pct:45,
   pos:"time", clock:"24", t0:-1, minwin:8, sq:1, sq_past:20, sq_font:75, sq_ramp:45, sq_fin:"line", sq_minl:2, sq_mid:1, density:"detailed", maxl:3, max:0, over:"start",
-  tbold:1, hrs:1, upper:0, loc:0, cbold:1, code:"accent", c_code:"",
+  tbold:1, hrs:1, upper:0, loc:0, cbold:1, code:"accent", c_code:"", hl:"code",
   allday:"bottom", mk:"side", maxmk:3, mdp10:0, x_mktext:"",
   tdp10:115, lh:118, ndp10:155, hdp10:150, dowdp10:105, dows:"upper3", font:"",
   pal:"bush",
@@ -644,7 +644,7 @@ function render() {
     font: FONTS[S.font] || FONTS[""], timeBold: on("tbold"), hrsSmall: on("hrs"), upper: on("upper"), showLoc: on("loc"), codeBold: on("cbold"), nowLine: on("nowline"), nowStyle: S.now_style || "plain", nowShadow: on("now_shadow"), nowDot: on("now_dot"), nowCol: S.now_col || "theme",
     numDp: num("ndp10") > 0 ? num("ndp10") / 10 : 0, headBig: 19, headSmall: 14, todayPad: clamp(num("tpad10") / 10, 0, 8), nowH: clamp(num("nowh10") / 10, .5, 6), barW: clamp(num("barw10") / 10, 0, 10),
     fixedMax: num("max"), t0: Math.min(12, num("t0")), keys: parseRules(S.rules).map(r => r.key),
-    evPct: clamp(num("op_ev"), 0, 100), dimA: Math.round(clamp(num("op_pastev"), 20, 100) * 2.55), codeMode: S.code || "accent"
+    evPct: clamp(num("op_ev"), 0, 100), dimA: Math.round(clamp(num("op_pastev"), 20, 100) * 2.55), codeMode: S.code || "accent", hlWhat: S.hl || "code"
   };
   g.lineH = g.tdp * clamp(num("lh") / 100, .9, 2);
   g.mdp = num("mdp10") > 0 ? num("mdp10") / 10 : Math.max(9, g.tdp - 1);
@@ -676,7 +676,7 @@ function render() {
   } else {
     let start = today; const aligned = S.roll === "aligned";
     if (aligned) start = addDays(start, -((dow(start) - weekStart + 7) % 7));
-    let past = clamp(num("past"), 0, 7); if (aligned && past > 0) past = 7;
+    let past = clamp(num("past"), 0, 7);   // v3.29: a week-at-a-time view keeps your number of past days too
     if (past > 0) rows.push({ start: addDays(start, -past), n: past, w: SMALL });
     const n = clamp(num("rows"), 1, 6);
     for (let w = 0; w < n; w++) { const r = { start: addDays(start, w * 7), n: 7 }; const end = addDays(r.start, 6); r.w = end < today ? SMALL : taper(S.taper, Math.max(0, weeksBetween(today, end))); rows.push(r); }
@@ -1166,13 +1166,13 @@ function labelHtml(g, it, dim, withTime) {
   plainLen += t.length;
   if (it.cancelled) return { html: `<span style="color:${rgba(muted, dim ? g.dimA : 255)}">${html}<s>${esc(t)}</s></span>`, len: plainLen };
   let body = esc(t);
-  const m = /^[A-Z][A-Z0-9]{1,4}\b/.exec(t);
+  const ce = hlEnd(g, t);
   const hrsRe = /\d+(?:\.\d+)?\s*hrs?\b/gi;
   // build spans by character ranges
   const spans = [];
-  if (m) { let st = g.codeBold ? "font-weight:700;" : ""; if (g.codeMode !== "text") { let cc = g.codeMode === "event" ? mix(it.color, P.dark && !iv ? "#FFFFFF" : "#000000", .45) : g.codeCol;
-    const bg = mix(g.curTile, it.color, g.evPct / 100); for (let k = 0; k < 4 && Math.abs(lum(cc) - lum(bg)) < .3; k++) cc = mix(cc, lum(bg) > .5 ? "#000000" : "#FFFFFF", .3);   // as the phone (v3.20)
-    st += "color:" + rgba(cc, dim ? g.dimA : 255) + ";"; } spans.push([0, m[0].length, st]); }
+  if (ce > 0) { let st = g.codeBold ? "font-weight:700;" : ""; if (g.codeMode !== "text") { let cc = g.codeMode === "event" ? mix(it.color, P.dark && !iv ? "#FFFFFF" : "#000000", .45) : g.codeCol;
+    if (g.codeMode !== "custom") { const bg = mix(g.curTile, it.color, g.evPct / 100); for (let k = 0; k < 4 && Math.abs(lum(cc) - lum(bg)) < .3; k++) cc = mix(cc, lum(bg) > .5 ? "#000000" : "#FFFFFF", .3); }   // as the phone (v3.20; v3.29 your own colour is exact)
+    st += "color:" + rgba(cc, dim ? g.dimA : 255) + ";"; } spans.push([0, ce, st]); }
   if (g.hrsSmall) { let h; while ((h = hrsRe.exec(t))) spans.push([h.index, h.index + h[0].length, `font-size:82%;color:${rgba(muted, dim ? g.dimA : 255)};`]); }
   spans.sort((a, b) => a[0] - b[0]);
   body = ""; let pos = 0;
@@ -1181,6 +1181,16 @@ function labelHtml(g, it, dim, withTime) {
   html += body;
   if (g.showLoc && withTime && it.loc && it.loc.trim()) { const l = " · " + it.loc.trim(); html += `<span style="font-size:85%;color:${rgba(muted, dim ? g.dimA : 255)}">${esc(l)}</span>`; plainLen += l.length; }
   return { html, len: plainLen };
+}
+/* v3.29: how much of the start of a title gets the highlight colour (same as the phone). */
+function hlEnd(g, t) {
+  if (g.hlWhat === "first") { const m = /^\S+/.exec(t); return m ? m[0].length : 0; }
+  if (g.hlWhat === "title") { const m = /\s+[-\u2013\u2014|\u00B7@/]\s+|:\s|\s*\(|\s+\d+(?:\.\d+)?\s*hrs?\b/i.exec(t); let e = m && m.index > 0 ? m.index : t.length; while (e > 0 && /\s/.test(t[e - 1])) e--; return e; }
+  const m = /^[A-Z][A-Z0-9]{1,4}\b/.exec(t); if (m) return m[0].length;
+  for (const r of rulesList()) { const k = (r[0] || "").trim(); if (!k) continue;
+    const hit = k === k.toUpperCase() ? t.toUpperCase().startsWith(k) : t.startsWith(k);
+    if (hit && (t.length === k.length || !/[\p{L}\p{N}]/u.test(t[k.length]))) return k.length; }
+  return 0;
 }
 function chip(g, it, lab, dim) {
   const fg = inv(g, it) ? "#101410" : g.P.evText;
@@ -1684,7 +1694,7 @@ tab("looks", "Looks", p => {
 tab("layout", "Layout", p => {
   const rolling = S.view !== "month";
   A(p, el("h2", null, "What the widget shows"),
-    row("View", seg("view", [["rolling", "Rolling (from today)"], ["month", "Month"]], () => build()), "Tapping the dates at the top of the widget also switches between the two."),
+    row("View", seg("view", [["rolling", "Rolling (from today)"], ["month", "Month"]], () => build()), "Tapping the dates at the top of the widget peeks at the month; it goes back to rolling by itself after 10 minutes."),
     row("First day of the week", seg("wk", [["sun", "Sunday"], ["mon", "Monday"]])),
     rolling ? row("Weeks shown", seg("rows", [[1,"1"],[2,"2"],[3,"3"],[4,"4"],[5,"5"],[6,"6"]])) : null,
     rolling ? row("Past days strip", slider("past", 0, 7, 1, v => v ? v + " days" : "none")) : null,
@@ -1722,8 +1732,9 @@ tab("events", "Events", p => {
     row("Hours like “7.5hrs”", check("hrs", "Smaller and muted")),
     S.density !== "compact" ? row("Location", check("loc", "Show after the title")) : null,
     row("Capitals", check("upper", "Show titles in CAPITALS")),
-    row("Code at the start (ACT, EPA…)", [check("cbold", "Bold"), select("code", [["accent", "Palette highlight colour"], ["event", "Event's own colour"], ["text", "Same as text"], ["custom", "My own colour"]], () => build())]),
-    S.code === "custom" ? row("Code colour", swatchBtn(S.c_code || palette().accent, c => { change("c_code", c); build(); }, "Colour of the code text")) : null,
+    row("Highlight at the start of events", [check("cbold", "Bold"), select("hl", [["code", "Codes (ACT, EPA, MBe…)"], ["first", "First word of every event"], ["title", "Main title of every event"]])], "Picks what stands out: a code, the first word, or the main title (before a \" - \" or the hours)."),
+    row("Highlight colour", [select("code", [["custom", "My own colour (exact, every event)"], ["accent", "Palette highlight colour"], ["event", "Event's own colour"], ["text", "Same as text"]], () => build())]),
+    S.code === "custom" ? row("My highlight colour", swatchBtn(S.c_code || palette().accent, c => { change("c_code", c); build(); }, "Colour of the highlighted text")) : null,
     el("h2", null, "All-day events"),
     row("Band position", seg("allday", [["bottom", "Bottom"], ["top", "Top"]])),
     row("Several on one day", seg("mk", [["side", "Side by side"], ["stack", "Stacked"]])),
@@ -2171,6 +2182,8 @@ async function decodeCode(code) {
    ============================================================ */
 try {
   const saved = JSON.parse(localStorage.getItem("sc_settings") || "null"); if (saved) S = Object.assign({}, DEF, migrate(saved));
+  // v3.29: a panel saved on Month kept sending Month to the phone; go back to the rolling view once, with a short past strip
+  if (saved && !localStorage.getItem("sc_mig329")) { S.view = "rolling"; if (Number(S.past) >= 7) S.past = 2; try { localStorage.setItem("sc_mig329", "1"); localStorage.setItem("sc_settings", JSON.stringify(S)); } catch (e) {} }
   $("#addr").value = localStorage.getItem("sc_addr") || "";
   curTab = localStorage.getItem("sc_tab") || "looks";
   curTab = { outback: "looks", look: "layout", text: "style" }[curTab] || curTab;   // tab names before v3.6

@@ -83,18 +83,28 @@ public class ShiftWidget extends AppWidgetProvider {
         Prefs p = new Prefs(c);
         if ((ACT_PREV.equals(a) || ACT_NEXT.equals(a)) && wid >= 0) {
             int d = ACT_NEXT.equals(a) ? 1 : -1;
-            boolean monthNow = "month".equals(p.view(wid)) || p.i("tmp_" + wid, 0) == 1;
-            // from the rolling view the arrows jump to whole months; the date button brings the rolling view back
-            if (!monthNow) { p.put("tmp_" + wid, 1); p.setOffset(wid, d); }
-            else p.setOffset(wid, p.offset(wid) + d);
+            // v3.29: the rolling view stays rolling; the arrows move it a week at a time (they no longer flip it to a month)
+            p.setOffset(wid, p.offset(wid) + d);
+            p.put("tmpt_" + wid, (int) (System.currentTimeMillis() / 60000L));
         }
         else if (ACT_TODAY.equals(a) && wid >= 0) { p.setOffset(wid, 0); p.put("tmp_" + wid, 0); }
         else if (ACT_TOGGLE.equals(a) && wid >= 0) {
-            boolean monthNow = "month".equals(p.view(wid)) || p.i("tmp_" + wid, 0) == 1;
-            p.setView(wid, monthNow ? "rolling" : "month"); p.setOffset(wid, 0); p.put("tmp_" + wid, 0);
+            // v3.29: tapping the dates only peeks at the month; the rolling view comes back by itself (see peekOver)
+            if ("month".equals(p.view(wid))) { p.setView(wid, "rolling"); p.put("tmp_" + wid, 0); }
+            else if (p.i("tmp_" + wid, 0) == 1) p.put("tmp_" + wid, 0);
+            else { p.put("tmp_" + wid, 1); p.put("tmpt_" + wid, (int) (System.currentTimeMillis() / 60000L)); }
+            p.setOffset(wid, 0);
         }
         else if (!ACT_REFRESH.equals(a)) return;
         refreshAll(c);
+    }
+
+    /** A month peek (tapping the dates) or a moved rolling view goes back to this week after 10 minutes untouched. */
+    static boolean peekOver(Prefs p, int wid) {
+        if (p.i("tmp_" + wid, 0) != 1 && p.offset(wid) == 0) return false;
+        int at = p.i("tmpt_" + wid, 0), now = (int) (System.currentTimeMillis() / 60000L);
+        if (at == 0) { p.put("tmpt_" + wid, now); return false; }
+        return now - at >= 10;
     }
 
     static void refreshAll(Context c) {
@@ -156,7 +166,7 @@ public class ShiftWidget extends AppWidgetProvider {
     /** Shared numbers for one redraw. */
     private static final class G {
         Context c; Prefs p; Pal pal; ZoneId zone; LocalDate today; LocalDate monthFirst; boolean month, detailed, timeline, side, bandTop;
-        float tdp, lineH; int fixedMax, t0, codeCol; String codeMode;
+        float tdp, lineH; int fixedMax, t0, codeCol; String codeMode, hlWhat = "code";
         int evPct, dimA, curTile; boolean inv; float lastBand; Map<LocalDate, List<Events.Item>> slots;
         // finer controls from the desktop panel (defaults match the phone settings page)
         // v3.27 today's box: squish the past (option D from the layout preview)
@@ -292,6 +302,10 @@ public class ShiftWidget extends AppWidgetProvider {
         }
 
         // ----- which days to show -----
+        if (p.i("mig329", 0) == 0) {   // v3.29: back to the rolling view, with a short past-days strip
+            p.put("view", "rolling"); if (p.past() >= 7) p.put("past", 2); p.resetOffsets(); p.put("mig329", 1);
+        }
+        if (peekOver(p, wid)) { p.put("tmp_" + wid, 0); p.setOffset(wid, 0); }
         g.month = "month".equals(p.view(wid)) || p.i("tmp_" + wid, 0) == 1;
         DayOfWeek weekStart = p.sundayFirst() ? DayOfWeek.SUNDAY : DayOfWeek.MONDAY;
         List<Row> rows = new ArrayList<Row>();
@@ -316,7 +330,6 @@ public class ShiftWidget extends AppWidgetProvider {
             if (aligned) start = start.minusDays((start.getDayOfWeek().getValue() - weekStart.getValue() + 7) % 7);
             start = start.plusWeeks(p.offset(wid));
             int past = Math.max(0, Math.min(7, p.past()));
-            if (aligned && past > 0) past = 7;
             if (past > 0) { Row r = new Row(); r.start = start.minusDays(past); r.n = past; r.w = SMALL; rows.add(r); }
             int n = Math.max(1, Math.min(6, p.rows()));
             for (int w = 0; w < n; w++) {
@@ -422,7 +435,7 @@ public class ShiftWidget extends AppWidgetProvider {
         g.keys = Events.keys(p);
         g.evPct = Math.max(0, Math.min(100, p.i("op_ev", 28)));
         g.dimA = Math.round(Math.max(20, Math.min(100, p.i("op_pastev", 60))) * 2.55f);
-        g.codeMode = p.code(); g.codeCol = "custom".equals(g.codeMode) ? Pal.hex(p.s("c_code", ""), pal.accent) : pal.accent;
+        g.codeMode = p.code(); g.hlWhat = p.s("hl", "code"); g.codeCol = "custom".equals(g.codeMode) ? Pal.hex(p.s("c_code", ""), pal.accent) : pal.accent;
         g.side = p.sideBySide(); g.bandTop = "top".equals(p.allday());
         g.clash = p.on("clash", true);
 
@@ -1194,6 +1207,27 @@ public class ShiftWidget extends AppWidgetProvider {
         return lane;
     }
 
+    static final Pattern FIRST_WORD = Pattern.compile("^\\S+");
+    static final Pattern TITLE_END = Pattern.compile("\\s+[-\u2013\u2014|\u00B7@/]\\s+|:\\s|\\s*\\(|\\s+\\d+(?:\\.\\d+)?\\s*hrs?\\b", Pattern.CASE_INSENSITIVE);
+    /** v3.29: how much of the start of a title gets the highlight colour. code = a code like ACT or EPA (or any code
+     *  from your code colours, such as MBe), first = the first word of every event, title = the main title, before
+     *  a " - " or the hours. 0 = nothing to highlight. */
+    static int hlEnd(G g, String t) {
+        if ("first".equals(g.hlWhat)) { Matcher m = FIRST_WORD.matcher(t); return m.find() ? m.end() : 0; }
+        if ("title".equals(g.hlWhat)) {
+            Matcher m = TITLE_END.matcher(t); int e = m.find() && m.start() > 0 ? m.start() : t.length();
+            while (e > 0 && Character.isWhitespace(t.charAt(e - 1))) e--;
+            return e;
+        }
+        Matcher code = CODE.matcher(t);
+        if (code.find()) return code.end();
+        if (g.keys != null) for (String k : g.keys) {
+            if (k == null || k.isEmpty() || t.length() < k.length() || !Events.startsCode(t, k)) continue;
+            if (t.length() == k.length() || !Character.isLetterOrDigit(t.charAt(k.length()))) return k.length();
+        }
+        return 0;
+    }
+
     /** Time stands out, a leading code such as ACT or EPA is bold, and "7.5hrs" is smaller. */
     private static CharSequence label(G g, Events.Item it, boolean dim) { return label(g, it, dim, g.detailed); }
     private static CharSequence label(G g, Events.Item it, boolean dim, boolean withTime) {
@@ -1227,15 +1261,18 @@ public class ShiftWidget extends AppWidgetProvider {
             sb.setSpan(new ForegroundColorSpan(Pal.alpha(muted, dim ? g.dimA : 0xFF)), 0, sb.length(), flag);
             return sb;
         }
-        Matcher code = CODE.matcher(t);
-        if (code.find()) {
-            if (g.codeBold) sb.setSpan(new StyleSpan(Typeface.BOLD), s, s + code.end(), flag);
+        int ce = hlEnd(g, t);
+        if (ce > 0) {
+            if (g.codeBold) sb.setSpan(new StyleSpan(Typeface.BOLD), s, s + ce, flag);
             if (!"text".equals(g.codeMode)) {
                 int cc = "event".equals(g.codeMode) ? Pal.mix(it.color, g.pal.dark && !inv ? 0xFFFFFFFF : 0xFF000000, 0.45f) : g.codeCol;
-                // on a light, solid event block the code still takes its colour, darkened until it reads (v3.20)
-                int bg = Pal.mix(g.curTile, it.color, g.evPct / 100f);
-                for (int k = 0; k < 4 && Math.abs(Pal.lum(cc) - Pal.lum(bg)) < 0.3; k++) cc = Pal.mix(cc, Pal.lum(bg) > 0.5 ? 0xFF000000 : 0xFFFFFFFF, 0.3f);
-                sb.setSpan(new ForegroundColorSpan(Pal.alpha(cc, dim ? g.dimA : 0xFF)), s, s + code.end(), flag);
+                // on a light, solid event block the code still takes its colour, darkened until it reads (v3.20).
+                // v3.29: a colour you picked yourself is used exactly, on every event (this adjustment made it look random)
+                if (!"custom".equals(g.codeMode)) {
+                    int bg = Pal.mix(g.curTile, it.color, g.evPct / 100f);
+                    for (int k = 0; k < 4 && Math.abs(Pal.lum(cc) - Pal.lum(bg)) < 0.3; k++) cc = Pal.mix(cc, Pal.lum(bg) > 0.5 ? 0xFF000000 : 0xFFFFFFFF, 0.3f);
+                }
+                sb.setSpan(new ForegroundColorSpan(Pal.alpha(cc, dim ? g.dimA : 0xFF)), s, s + ce, flag);
             }
         }
         Matcher hrs = HOURS.matcher(t);
