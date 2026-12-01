@@ -112,6 +112,9 @@ Hand-inked scene variants (`scene_ink`, `scene_*_ink.xml`: pastel colours, wobbl
 - Extras: a soft shadow under the line, and a dot at the start.
 - Colour: the theme's time-line colour, the text colour, red, white or black.
 
+## v3.31
+Fix for v3.30: in a day box that lists its events top to bottom (the usual layout when they don't fit by time of day), the last event block can run right down to the bottom edge, but the widget's size estimate put it a little higher, so its corner wasn't rounded. The last block of a full list is now treated as reaching the bottom, so it follows the rounded corner too (bottom left and bottom right).
+
 ## v3.30
 Boxes cut off by the phone's rounded widget frame now follow its curve (`Corners.java`). The launcher clips the widget to a rounded frame; any day box, event block, all-day marker, header button box or pen line whose corner the frame would cut gets just that corner rounded, moved in from the frame's curve by its distance from each edge, so the two curves run side by side. Boxes the frame does not cut are left as they were. Setting `wcr` (dp): 25 by default (measured on Ben's Samsung), -1 = the phone's own `system_app_widget_background_radius`, 0 = off. Phone: Style > Boxes the phone's round frame cuts off; panel: Corners > Phone's frame.
 

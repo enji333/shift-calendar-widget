@@ -1038,6 +1038,7 @@ public class ShiftWidget extends AppWidgetProvider {
     /** Simple top-down list, with "+N" when they do not all fit. */
     private static void list(G g, RemoteViews cell, List<Events.Item> timed, float area, float cpl, boolean dim, boolean small) {
         float used = 0; int shown = 0, n = timed.size();
+        List<RemoteViews> chips = new ArrayList<RemoteViews>(); List<float[]> boxes = new ArrayList<float[]>();
         for (int i = 0; i < n; i++) {
             Events.Item it = timed.get(i);
             CharSequence text = label(g, it, dim);
@@ -1054,13 +1055,20 @@ public class ShiftWidget extends AppWidgetProvider {
                 if (room <= 0) break;
                 if (need > room) maxLines = room;
             }
-            if (!Float.isNaN(g.eyTop)) g.chipBox = new float[] { g.ex0, g.eyTop + used + 2, g.ex1, g.eyTop + used + 2 + maxLines * g.lineH };
             RemoteViews chip = chip(g, it, clip(g, text, textW(g, cpl * g.tdp * 0.47f + 6), g.tdp, maxLines), dim);
             chip.setViewLayoutMargin(R.id.chip, RemoteViews.MARGIN_TOP, 2, DIP);
             chip.setInt(R.id.txt, "setMaxLines", maxLines);
-            cell.addView(R.id.evs, chip);
+            chips.add(chip);
+            boxes.add(Float.isNaN(g.eyTop) ? null : new float[] { g.ex0, g.eyTop + used + 2, g.ex1, g.eyTop + used + 2 + maxLines * g.lineH });
             used += maxLines * g.lineH + 2; shown++;
         }
+        // v3.31: the list's real line heights differ a little from the estimate, so the last block of a full list
+        // can run right down to the bottom edge (and under the widget's rounded corner). Treat it as reaching the bottom.
+        if (shown > 0 && shown == n && boxes.get(shown - 1) != null) {
+            float[] lb = boxes.get(shown - 1);
+            if (lb[3] > g.ey1 - 2 * g.lineH - 4) lb[3] = g.ey1;
+        }
+        for (int i = 0; i < chips.size(); i++) { chipCorner(g, chips.get(i), boxes.get(i)); cell.addView(R.id.evs, chips.get(i)); }
         if (shown < n) {
             RemoteViews more = new RemoteViews(g.c.getPackageName(), R.layout.more);
             more.setTextViewText(R.id.txt, "+" + (n - shown));
@@ -1094,6 +1102,11 @@ public class ShiftWidget extends AppWidgetProvider {
         if (g.barW <= 0) { chip.setViewVisibility(R.id.bar, View.GONE); if (g.inkEv || g.toon) { int pd = Math.round(2 * g.c.getResources().getDisplayMetrics().density); chip.setViewPadding(R.id.chip_in, pd, 0, 0, 0); } }
         else if (g.barW != 3) chip.setViewLayoutWidth(R.id.bar, g.barW, DIP);
         float[] box = g.chipBox; g.chipBox = null;
+        chipCorner(g, chip, box);
+        return chip;
+    }
+    /** v3.30: an event block the widget's rounded frame would cut takes the frame's curve (fill, pen outline and colour bar). */
+    private static void chipCorner(G g, RemoteViews chip, float[] box) {
         if (box != null) box[3] = Math.min(box[3], g.ey1);   // the event area ends at the box's inner edge
         if (box != null && box[3] - box[1] > 2) {
             frameCut(g, chip, R.id.chipbg, R.id.chipln, box, g.rEv, g.inkEv && !g.toon);
@@ -1105,7 +1118,6 @@ public class ShiftWidget extends AppWidgetProvider {
                 } catch (Throwable t) { Prefs.logCrash(g.c, t); }
             }
         }
-        return chip;
     }
 
     /**
