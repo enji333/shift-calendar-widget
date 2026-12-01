@@ -188,6 +188,8 @@ public class ShiftWidget extends AppWidgetProvider {
         float head(boolean small) { return small ? headSmall : headBig; }
         List<String> keys = new ArrayList<String>();
         boolean clash;
+        // v3.30: boxes the phone's rounded widget frame would cut off follow its curve instead
+        Corners cn; float[] cellBox, chipBox; float ex0, ex1, ey1, eyTop = Float.NaN, bandY = Float.NaN, dens = 1;
     }
 
     static RemoteViews build(Context c, int wid, Bundle opts) {
@@ -385,6 +387,9 @@ public class ShiftWidget extends AppWidgetProvider {
             if (hDp <= 0) { wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0); hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0); }
         }
         if (wDp <= 0) wDp = 340; if (hDp <= 0) hDp = 480;
+        g.dens = c.getResources().getDisplayMetrics().density;
+        g.cn = new Corners(wDp, hDp, comic ? 0 : Corners.radius(c, p));
+        HEAD_Y = 2 + (sceneRes != 0 && !"bottom".equals(p.s("scene_pos", "top")) ? sceneH : 0);
         // retro title font: drawn as a picture, since widget text can only use the phone's fonts
         if (g.dowTf != null && p.on("h_dow", true) && !comic) {
             try {
@@ -444,16 +449,29 @@ public class ShiftWidget extends AppWidgetProvider {
             try { comicPage(g, rv, rows, map, wDp - 4, unitH * units, wDp, hDp, rBg); return rv; }
             catch (Throwable t) { Prefs.logCrash(c, t); rv.removeAllViews(R.id.weeks); }
         }
+        float gp = g.grid ? g.gridW / 2f : 0, cm = g.grid ? g.gridW / 2f : g.ink ? (g.inkBoxes ? 1.5f : 0f) : 0.5f;
+        float wy = HEAD_Y + (p.on("h_head", true) ? hh : 0) + (p.on("h_dow", true) && !comic ? 14 : 0) + gp;
+        WEEKS_Y = wy - gp;
+        if (g.grid && g.cn.near(2, WEEKS_Y, wDp - 2, WEEKS_Y + unitH * units + gridPad)) {
+            try {   // the grid colour behind the boxes is a box too
+                float gh = unitH * units + gridPad; float[] rr = g.cn.radii(2, WEEKS_Y, wDp - 2, WEEKS_Y + gh, 0);
+                if (rr != null) rv.setImageViewBitmap(R.id.gridbg, Corners.shape(wDp - 4, gh, rr, g.dens));
+            } catch (Throwable t) { Prefs.logCrash(c, t); }
+        }
         for (Row r : rows) {
             RemoteViews row = new RemoteViews(c.getPackageName(), ROW_LAYOUTS[Math.max(0, Math.min(12, Math.round(r.w * 20) - 8))]);
             float rowH = unitH * r.w;
+            float slot = (wDp - 4 - 2 * gp) / r.n;
             window(g, r, map);
             try { g.slots = slots(g, r, map); } catch (Throwable t) { g.slots = null; }
             float cellW = g.grid ? (wDp - 4 - g.gridW) / r.n - g.gridW : (wDp - 4) / r.n - 1;
             for (int d = 0; d < r.n; d++) {
                 LocalDate day = r.start.plusDays(d);
+                g.cellBox = new float[] { 2 + gp + d * slot + cm, wy + cm, 2 + gp + (d + 1) * slot - cm, wy + rowH - cm };
                 row.addView(R.id.cells, cell(g, day, map.get(day), r, cellW, rowH));
             }
+            wy += rowH;
+            g.cellBox = null;
             if (r.n == 7 && r.start.plusDays(6).isBefore(today)) {
                 try { watermark(g, row, r, rowH, wDp); } catch (Throwable t) { Prefs.logCrash(c, t); }
             }
@@ -465,7 +483,7 @@ public class ShiftWidget extends AppWidgetProvider {
         } catch (Throwable t) { Prefs.logCrash(c, t); }
         if (g.ink) {
             try {
-                rv.setImageViewBitmap(R.id.ink_ov, inkLayer(g, rows, wDp - 4, unitH * units));
+                rv.setImageViewBitmap(R.id.ink_ov, inkLayer(g, rows, wDp - 4, unitH * units, WEEKS_Y));
                 rv.setInt(R.id.ink_ov, "setColorFilter", pal.ink);
                 rv.setViewVisibility(R.id.ink_ov, View.VISIBLE);
             } catch (Throwable ignored) { }
@@ -531,13 +549,21 @@ public class ShiftWidget extends AppWidgetProvider {
     /** A day box filled with a fade: strong holiday colour at the top melting into the normal box colour below (v3.18). */
     static android.graphics.Bitmap fadeTile(int base, int baseA, int hol, int a, float wDp, float hDp, float rDp) { return fadeTile(base, baseA, hol, 0, a, false, wDp, hDp, rDp); }
     /** With a second colour, the box runs from the first (top) to the second (bottom); solid keeps both strong. */
-    static android.graphics.Bitmap fadeTile(int base, int baseA, int hol, int hol2, int a, boolean solid, float wDp, float hDp, float rDp) {
-        int W = Math.max(2, Math.round(wDp)), H = Math.max(2, Math.round(hDp));
+    static android.graphics.Bitmap fadeTile(int base, int baseA, int hol, int hol2, int a, boolean solid, float wDp, float hDp, float rDp) { return fadeTile(base, baseA, hol, hol2, a, solid, wDp, hDp, rDp, null, 1); }
+    /** With corner radii (v3.30, a box the widget frame cuts), drawn at screen resolution so the curve stays smooth. */
+    static android.graphics.Bitmap fadeTile(int base, int baseA, int hol, int hol2, int a, boolean solid, float wDp, float hDp, float rDp, float[] rr, float d) {
+        if (rr == null) d = 1;
+        int W = Math.max(2, Math.round(wDp * d)), H = Math.max(2, Math.round(hDp * d));
         android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(W, H, android.graphics.Bitmap.Config.ARGB_8888);
         android.graphics.Canvas cv = new android.graphics.Canvas(b);
         float r = rDp >= 25 ? Math.min(W, H) / 2f : Math.min(rDp, Math.min(W, H) / 2f);
         android.graphics.Paint pt = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        pt.setColor(Pal.alpha(base, baseA)); cv.drawRoundRect(0, 0, W, H, r, r, pt);
+        if (rr != null) {
+            android.graphics.Path sh = Corners.path(0, 0, W, H, Corners.scaled(rr, d));
+            cv.clipPath(sh);
+            pt.setColor(Pal.alpha(base, baseA)); cv.drawRect(0, 0, W, H, pt);
+            r = 0;
+        } else { pt.setColor(Pal.alpha(base, baseA)); cv.drawRoundRect(0, 0, W, H, r, r, pt); }
         int[] cols = hol2 == 0 ? new int[] { Pal.alpha(hol, a), Pal.alpha(hol, Math.round(a * 0.75f)), Pal.alpha(hol, Math.round(a * 0.3f)) }
             : new int[] { Pal.alpha(hol, a), Pal.alpha(Pal.mix(hol, hol2, 0.5f), Math.round(a * (solid ? 1f : 0.85f))), Pal.alpha(hol2, Math.round(a * (solid ? 1f : 0.7f))) };
         pt.setShader(new android.graphics.LinearGradient(0, 0, 0, H, cols, new float[] { 0, 0.55f, 1 }, android.graphics.Shader.TileMode.CLAMP));
@@ -547,7 +573,7 @@ public class ShiftWidget extends AppWidgetProvider {
 
     /** A day box, plus a thin line across today's box at the current time. */
     private static RemoteViews cell(G g, LocalDate day, List<Events.Item> items, Row r, float cellW, float rowH) {
-        g.lastBand = 0; g.nowY = -1;
+        g.lastBand = 0; g.nowY = -1; g.eyTop = Float.NaN; g.bandY = Float.NaN; g.chipBox = null;
         RemoteViews cell = cell0(g, day, items, r, cellW, rowH);
         if (day.equals(g.today) && g.nowLine) {
             try {
@@ -665,6 +691,19 @@ public class ShiftWidget extends AppWidgetProvider {
             cell.setImageViewResource(R.id.tile, Look.rr(g.ink && !g.inkBoxes ? 0 : g.rTile));
             cell.setImageViewResource(R.id.tile_in, Look.rr(Math.max(0, (g.ink && !g.inkBoxes ? 0 : g.rTile) - 1.5f)));
         }
+        // v3.30: a day box the widget's rounded frame would cut follows the frame's curve instead
+        float[] cb = g.cellBox, rOut = null, rIn = null;
+        if (cb != null && g.cn != null && g.cn.near(cb[0], cb[1], cb[2], cb[3])) {
+            try {
+                float w = cb[2] - cb[0], h = cb[3] - cb[1], b0 = Corners.base(g.ink && !g.inkBoxes ? 0 : g.rTile, w, h);
+                rOut = g.cn.radii(cb[0], cb[1], cb[2], cb[3], b0);
+                if (rOut != null) cell.setImageViewBitmap(R.id.tile, Corners.shape(w, h, rOut, g.dens));
+                if (isToday) {
+                    rIn = g.cn.radii(cb[0] + 1.5f, cb[1] + 1.5f, cb[2] - 1.5f, cb[3] - 1.5f, Math.max(0, b0 - 1.5f));
+                    if (rIn != null) cell.setImageViewBitmap(R.id.tile_in, Corners.shape(w - 3, h - 3, rIn, g.dens));
+                }
+            } catch (Throwable t) { Prefs.logCrash(c, t); }
+        }
 
         // tile colours: darker for past, lighter for upcoming, outlined for today
         if (isToday) {
@@ -693,7 +732,9 @@ public class ShiftWidget extends AppWidgetProvider {
                 try {
                     int baseA = isToday ? Math.round(g.p.op("op_today") * 2.55f) : Math.round(g.p.op(past ? "op_past" : "op_future") * 2.55f);
                     float inset = isToday ? 3 : 0, rr = g.ink && !g.inkBoxes ? 0 : g.rTile;
-                    cell.setImageViewBitmap(id, fadeTile(g.curTile, baseA, hol, hol2, a, !fadeOn, cellW - 1 - inset, rowH - 1 - inset, Math.max(0, rr - (isToday ? 1.5f : 0))));
+                    float[] rc = isToday ? rIn : rOut;
+                    if (rc != null && cb != null) cell.setImageViewBitmap(id, fadeTile(g.curTile, baseA, hol, hol2, a, !fadeOn, cb[2] - cb[0] - inset, cb[3] - cb[1] - inset, 0, rc, g.dens));
+                    else cell.setImageViewBitmap(id, fadeTile(g.curTile, baseA, hol, hol2, a, !fadeOn, cellW - 1 - inset, rowH - 1 - inset, Math.max(0, rr - (isToday ? 1.5f : 0))));
                     cell.setInt(id, "setColorFilter", 0);
                     cell.setInt(id, "setImageAlpha", 255);
                     g.curTile = Pal.mix(g.curTile, hol, a / 255f * 0.85f);   // text sits near the top, where the colour is strongest
@@ -756,6 +797,11 @@ public class ShiftWidget extends AppWidgetProvider {
             for (Events.Item it : marks) if (!keep.contains(it)) keep.add(it);   // anything not lined up goes underneath
             slotted = keep; }
 
+        // where the event area sits on the widget, for boxes the rounded frame would cut (v3.30)
+        boolean nearC = cb != null && g.cn != null && g.cn.near(cb[0], cb[1], cb[2], cb[3]);
+        float ipad = isToday ? g.todayPad : 1;
+        if (nearC) { g.ex0 = cb[0] + ipad; g.ex1 = cb[2] - ipad; g.ey1 = cb[3] - ipad; }
+
         // ----- all-day markers: one fixed band per day -----
         float bandH = 0;
         if (!marks.isEmpty()) {
@@ -766,18 +812,20 @@ public class ShiftWidget extends AppWidgetProvider {
             float one = mLine + 3;
             if (!small && !g.side && slotted != null && slotted.size() > 0 && (slotted.size() > 1 || marks.size() == 1)) {
                 int n = Math.max(1, Math.min(Math.min(slotted.size(), g.maxMarks), (int) Math.floor(maxBand / one)));
+                bandH = n * one; g.bandY = nearC ? (g.bandTop ? cb[1] + ipad + g.head(small) : cb[3] - ipad - bandH) : Float.NaN;
                 for (int i = 0; i < n; i++) addBandRow(g, cell, bandId, slotted.get(i) == null ? new ArrayList<Events.Item>() : slotted.subList(i, i + 1), mdp, 1, one, dim);
-                bandH = n * one;
             } else if (small || g.side || marks.size() == 1) {
-                bandH = one;
+                bandH = one; g.bandY = nearC ? (g.bandTop ? cb[1] + ipad + g.head(small) : cb[3] - ipad - bandH) : Float.NaN;
                 addBandRow(g, cell, bandId, marks.subList(0, Math.min(marks.size(), g.maxMarks)), mdp, 1, one, dim);
             } else {
                 int n = Math.max(1, Math.min(Math.min(marks.size(), g.maxMarks), (int) Math.floor(maxBand / one)));
+                bandH = n * one; g.bandY = nearC ? (g.bandTop ? cb[1] + ipad + g.head(small) : cb[3] - ipad - bandH) : Float.NaN;
                 for (int i = 0; i < n; i++) addBandRow(g, cell, bandId, marks.subList(i, i + 1), mdp, 1, one, dim);
-                bandH = n * one;
             }
+            g.bandY = Float.NaN;
         }
         g.lastBand = bandH;
+        g.eyTop = nearC ? cb[1] + ipad + g.head(small) + (g.bandTop ? bandH : 0) : Float.NaN;
         if (timed.isEmpty()) return cell;
 
         // ----- timed events -----
@@ -889,8 +937,14 @@ public class ShiftWidget extends AppWidgetProvider {
         RemoteViews row = new RemoteViews(g.c.getPackageName(), R.layout.band_row);
         row.setViewLayoutHeight(R.id.row, h - 1, DIP);
         row.setViewLayoutMargin(R.id.row, g.bandTop ? RemoteViews.MARGIN_BOTTOM : RemoteViews.MARGIN_TOP, 1, DIP);
+        float ry0 = Float.NaN;
+        if (!Float.isNaN(g.bandY)) { ry0 = g.bandTop ? g.bandY : g.bandY + 1; g.bandY += h; }
+        int mi = 0;
         for (Events.Item it : marks) {
             RemoteViews m = new RemoteViews(g.c.getPackageName(), R.layout.marker);
+            float[] mb = null;
+            if (!Float.isNaN(ry0)) { float sw = (g.ex1 - g.ex0) / marks.size(); mb = new float[] { g.ex0 + mi * sw + 0.5f, ry0, g.ex0 + (mi + 1) * sw - 0.5f, ry0 + h - 1 }; }
+            mi++;
             m.setInt(R.id.mkbg, "setColorFilter", it.color | 0xFF000000);
             if (dim) m.setInt(R.id.mkbg, "setImageAlpha", g.dimA);
             if (g.rMk > 0) m.setImageViewResource(R.id.mkbg, Look.rr(g.rMk));
@@ -901,6 +955,7 @@ public class ShiftWidget extends AppWidgetProvider {
             m.setTextViewText(R.id.txt, width(g, lines <= 1 ? nbsp(font(g.fontMk, mt)) : font(g.fontMk, mt)));   // cut at the edge, no "…" (v3.27)
             if (g.inkEv || g.toon) { m.setViewVisibility(R.id.mkln, View.VISIBLE); m.setInt(R.id.mkln, "setColorFilter", g.pal.ink); if (dim) m.setInt(R.id.mkln, "setImageAlpha", g.dimA); }
             if (g.toon) m.setImageViewResource(R.id.mkln, R.drawable.toon_box);
+            if (mb != null) frameCut(g, m, R.id.mkbg, R.id.mkln, mb, g.rMk, g.inkEv && !g.toon);
             m.setTextViewTextSize(R.id.txt, DIP, mdp);
             m.setInt(R.id.txt, "setMaxLines", lines);
             row.addView(R.id.row, m);
@@ -969,6 +1024,7 @@ public class ShiftWidget extends AppWidgetProvider {
         float prev = 0;
         for (int i = 0; i < n; i++) {
             int ml = Math.max(1, (int) Math.floor((h[i] - 0.5f) / g.lineH));
+            if (!Float.isNaN(g.eyTop)) g.chipBox = new float[] { g.ex0, g.eyTop + top[i], g.ex1, g.eyTop + top[i] + h[i] };
             RemoteViews chip = chip(g, timed.get(i), clip(g, text[i], textW(g, cpl * g.tdp * 0.47f + 6), g.tdp, ml), dim);
             chip.setViewLayoutMargin(R.id.chip, RemoteViews.MARGIN_TOP, Math.max(0, top[i] - prev), DIP);
             chip.setViewLayoutHeight(R.id.chip, h[i], DIP);
@@ -998,6 +1054,7 @@ public class ShiftWidget extends AppWidgetProvider {
                 if (room <= 0) break;
                 if (need > room) maxLines = room;
             }
+            if (!Float.isNaN(g.eyTop)) g.chipBox = new float[] { g.ex0, g.eyTop + used + 2, g.ex1, g.eyTop + used + 2 + maxLines * g.lineH };
             RemoteViews chip = chip(g, it, clip(g, text, textW(g, cpl * g.tdp * 0.47f + 6), g.tdp, maxLines), dim);
             chip.setViewLayoutMargin(R.id.chip, RemoteViews.MARGIN_TOP, 2, DIP);
             chip.setInt(R.id.txt, "setMaxLines", maxLines);
@@ -1036,7 +1093,55 @@ public class ShiftWidget extends AppWidgetProvider {
         chip.setTextViewTextSize(R.id.txt, DIP, g.tdp);
         if (g.barW <= 0) { chip.setViewVisibility(R.id.bar, View.GONE); if (g.inkEv || g.toon) { int pd = Math.round(2 * g.c.getResources().getDisplayMetrics().density); chip.setViewPadding(R.id.chip_in, pd, 0, 0, 0); } }
         else if (g.barW != 3) chip.setViewLayoutWidth(R.id.bar, g.barW, DIP);
+        float[] box = g.chipBox; g.chipBox = null;
+        if (box != null) box[3] = Math.min(box[3], g.ey1);   // the event area ends at the box's inner edge
+        if (box != null && box[3] - box[1] > 2) {
+            frameCut(g, chip, R.id.chipbg, R.id.chipln, box, g.rEv, g.inkEv && !g.toon);
+            if (g.barW > 0) {   // the colour bar down the left side follows the curve too
+                try {
+                    float[] bb = { box[0], box[1], box[0] + g.barW, box[3] };
+                    float[] rb = g.cn.radii(bb[0], bb[1], bb[2], bb[3], Corners.base(g.rEv, bb[2] - bb[0], bb[3] - bb[1]));
+                    if (rb != null) chip.setImageViewBitmap(R.id.bar, Corners.shape(bb[2] - bb[0], bb[3] - bb[1], rb, g.dens));
+                } catch (Throwable t) { Prefs.logCrash(g.c, t); }
+            }
+        }
         return chip;
+    }
+
+    /**
+     * v3.30: when the widget's rounded frame would cut this block (event or all-day marker), its fill takes the
+     * frame's curve, and so does its pen outline. Blocks the frame does not reach are left alone.
+     */
+    private static void frameCut(G g, RemoteViews v, int bgId, int lnId, float[] box, float rDp, boolean pen) {
+        if (g.cn == null || !g.cn.near(box[0], box[1], box[2], box[3])) return;
+        try {
+            float w = box[2] - box[0], h = box[3] - box[1], b0 = Corners.base(rDp, w, h);
+            float[] rr = g.cn.radii(box[0], box[1], box[2], box[3], b0);
+            if (rr == null) return;
+            v.setImageViewBitmap(bgId, Corners.shape(w, h, rr, g.dens));
+            if (pen) v.setImageViewBitmap(lnId, penOutline(g, w, h, rr, b0, (long) (box[0] * 131 + box[1] * 17)));
+        } catch (Throwable t) { Prefs.logCrash(g.c, t); }
+    }
+    /** A thin pen outline for a block, like the ink_box picture, with its cut corners drawn round. Alpha only, tinted with the ink colour. */
+    private static android.graphics.Bitmap penOutline(G g, float wDp, float hDp, float[] rr, float base, long seed) {
+        float d = g.dens;
+        int W = Math.max(2, Math.round(wDp * d)), H = Math.max(2, Math.round(hDp * d));
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(W, H, android.graphics.Bitmap.Config.ALPHA_8);
+        android.graphics.Canvas cv = new android.graphics.Canvas(b);
+        android.graphics.Paint pen = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        pen.setStyle(android.graphics.Paint.Style.STROKE); pen.setStrokeCap(android.graphics.Paint.Cap.ROUND); pen.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+        pen.setColor(0xFF000000);
+        float in = 0.85f * d, lw = 1f * d, x0 = in, y0 = in, x1 = W - in, y1 = H - in;
+        java.util.Random rnd = new java.util.Random(seed);
+        int keep = ROUGH; ROUGH = 1;
+        float amp = 0.15f * d;
+        inkLine(cv, pen, rnd, x0, y0, x1, y0, amp, lw); inkLine(cv, pen, rnd, x1, y0, x1, y1, amp, lw);
+        inkLine(cv, pen, rnd, x1, y1, x0, y1, amp, lw); inkLine(cv, pen, rnd, x0, y1, x0, y0, amp, lw);
+        ROUGH = keep;
+        float[] rp = Corners.scaled(rr, d);
+        for (int i = 0; i < 8; i++) rp[i] = Math.max(0, rp[i] - in);
+        Corners.roundOff(cv, pen, x0, y0, x1, y1, rp, Corners.which(rr, base), lw);
+        return b;
     }
 
     /** True when the event block is solid and light enough that dark text reads better on it. */
@@ -1198,6 +1303,7 @@ public class ShiftWidget extends AppWidgetProvider {
         if (left > 0) lane.setViewLayoutMargin(R.id.lane, RemoteViews.MARGIN_LEFT, left, DIP);
         float lh = g.lineH * fz;
         int ml = Math.max(1, (int) Math.floor((h - 0.5f) / lh));
+        if (!Float.isNaN(g.eyTop)) g.chipBox = new float[] { g.ex0 + left, g.eyTop + top, g.ex1, g.eyTop + top + h };
         RemoteViews chip = chip(g, it, clip(g, text, textW(g, w), g.tdp * fz, ml), Math.round(lerp(255, g.dimA, fin)));
         chip.setTextViewTextSize(R.id.txt, DIP, g.tdp * fz);
         chip.setViewLayoutMargin(R.id.chip, RemoteViews.MARGIN_TOP, Math.max(0, top), DIP);
@@ -1402,6 +1508,15 @@ public class ShiftWidget extends AppWidgetProvider {
                 float sh = g.toon ? 2.2f * d : 0;
                 inkBox(cv, pen, rnd, cx - side / 2f, y0, cx + side / 2f - sh, y0 + bh - sh, Math.min(g.rTile, 6) * d, amp, g.inkW * d);
                 if (g.toon) toonShadow(cv, cx - side / 2f, y0, cx + side / 2f - sh, y0 + bh - sh, sh);
+                if (g.cn != null) {   // v3.30: a button box under the frame's rounded corner follows the curve
+                    float bl = wDp - 8 - (wAdd + wToday + wSet);
+                    float bx0 = bl + (cx - side / 2f) / d, bx1 = bl + (cx + side / 2f) / d, by0 = HEAD_Y + y0 / d, by1 = HEAD_Y + (y0 + bh) / d;
+                    if (g.cn.near(bx0, by0, bx1, by1)) {
+                        float base = Math.min(g.rTile, 6);
+                        float[] rr = g.cn.radii(bx0, by0, bx1, by1, base);
+                        if (rr != null) Corners.roundOff(cv, pen, cx - side / 2f, y0, cx + side / 2f - sh, y0 + bh - sh, Corners.scaled(rr, d), Corners.which(rr, base), g.inkW * d);
+                    }
+                }
                 x += bw * d;
             }
             rv.setImageViewBitmap(R.id.btn_ink, b);
@@ -1412,7 +1527,7 @@ public class ShiftWidget extends AppWidgetProvider {
         return titleMax;
     }
     static String TITLE_TXT = "";
-    static float HEAD_W = 0;
+    static float HEAD_W = 0, HEAD_Y = 2, WEEKS_Y = 46;
     /** The title with its month swapped for the longest one, for sizing that does not change month to month. */
     static String widest(String t) {
         for (String m : new String[] { "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER" })
@@ -1427,7 +1542,7 @@ public class ShiftWidget extends AppWidgetProvider {
     static String whole(double v) { return String.format(Locale.ENGLISH, "%,d", Math.round(v)); }
     static String hrs(double v) { double r = Math.round(v * 2) / 2.0; return r == Math.rint(r) ? String.valueOf((long) r) : String.valueOf(r); }
 
-    private static android.graphics.Bitmap inkLayer(G g, List<Row> rows, float wDp, float hDp) {
+    private static android.graphics.Bitmap inkLayer(G g, List<Row> rows, float wDp, float hDp, float topDp) {
         float d = Math.min(1.5f, g.c.getResources().getDisplayMetrics().density);
         int W = Math.max(1, Math.round(wDp * d)), H = Math.max(1, Math.round(hDp * d));
         android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(W, H, android.graphics.Bitmap.Config.ALPHA_8);
@@ -1464,6 +1579,7 @@ public class ShiftWidget extends AppWidgetProvider {
                     float sh = g.toon ? Math.min(2.2f * d, (x1 - x0) / 8) : 0;
                     inkBox(cv, pen, rnd, x0 + 1.5f * d, y0 + 1.5f * d, x1 - 1.5f * d - sh, y1 - 1.5f * d - sh, g.rTile * d, amp, g.inkW * d);
                     if (g.toon) toonShadow(cv, x0 + 1.5f * d, y0 + 1.5f * d, x1 - 1.5f * d - sh, y1 - 1.5f * d - sh, sh);
+                    frameInk(g, cv, pen, x0 + 1.5f * d, y0 + 1.5f * d, x1 - 1.5f * d, y1 - 1.5f * d, d, topDp, Math.min(g.rTile, Math.min(x1 - x0, y1 - y0) / d / 2), g.inkW * d);
                 }
             }
             if (!g.inkBoxes) {
@@ -1476,7 +1592,19 @@ public class ShiftWidget extends AppWidgetProvider {
             }
             y += rh;
         }
+        if (!g.inkBoxes) frameInk(g, cv, pen, 0, 0, W, H, d, topDp, 0, g.inkW * d * 1.3f);
         return b;
+    }
+    /** v3.30: pen lines at a corner the widget's rounded frame would cut are rubbed out and drawn along its curve. Box in pixels of the ink layer. */
+    private static void frameInk(G g, android.graphics.Canvas cv, android.graphics.Paint pen, float x0, float y0, float x1, float y1, float d, float topDp, float base, float w) {
+        if (g.cn == null) return;
+        float bx0 = 2 + x0 / d, by0 = topDp + y0 / d, bx1 = 2 + x1 / d, by1 = topDp + y1 / d;
+        if (!g.cn.near(bx0, by0, bx1, by1)) return;
+        try {
+            float[] rr = g.cn.radii(bx0, by0, bx1, by1, base);
+            if (rr == null) return;
+            Corners.roundOff(cv, pen, x0, y0, x1, y1, Corners.scaled(rr, d), Corners.which(rr, base), w);
+        } catch (Throwable t) { Prefs.logCrash(g.c, t); }
     }
     /** Print texture for the whole widget, kept light so text stays readable: a colour wash from top to bottom,
      *  paper blotches and fibres, halftone dots (in the pen colour) and film grain. Null when all are off. */

@@ -112,6 +112,9 @@ Hand-inked scene variants (`scene_ink`, `scene_*_ink.xml`: pastel colours, wobbl
 - Extras: a soft shadow under the line, and a dot at the start.
 - Colour: the theme's time-line colour, the text colour, red, white or black.
 
+## v3.30
+Boxes cut off by the phone's rounded widget frame now follow its curve (`Corners.java`). The launcher clips the widget to a rounded frame; any day box, event block, all-day marker, header button box or pen line whose corner the frame would cut gets just that corner rounded, moved in from the frame's curve by its distance from each edge, so the two curves run side by side. Boxes the frame does not cut are left as they were. Setting `wcr` (dp): 25 by default (measured on Ben's Samsung), -1 = the phone's own `system_app_widget_background_radius`, 0 = off. Phone: Style > Boxes the phone's round frame cuts off; panel: Corners > Phone's frame.
+
 ## v3.29
 
 - **Stays on the rolling view.** The arrows now move the rolling view a week at a time instead of switching it to a full month. Tapping the dates at the top only peeks at the month: it goes back to the rolling view by itself after 10 minutes untouched, or when you tap today's date. A rolling view moved with the arrows also comes back to this week after 10 minutes. One-off update: the view is set back to rolling (phone and control panel), and a 7-day past strip becomes 2 days. "A week at a time" no longer forces a whole week of past days; it uses your Past days number.

@@ -907,6 +907,8 @@ public class SettingsActivity extends Activity {
         radioInt("r_ev", p.i("r_ev", 0), new String[][] { { "0", "Square" }, { "4", "Soft" }, { "8", "Round" }, { "99", "Pill" } });
         sub("All-day markers");
         radioInt("r_mk", p.i("r_mk", 0), new String[][] { { "0", "Square" }, { "4", "Soft" }, { "8", "Round" }, { "99", "Pill" } });
+        sub("Boxes the phone's round frame cuts off");
+        radioInt("wcr", p.i("wcr", 25), new String[][] { { "25", "Follow the frame" }, { "-1", "Phone's own size" }, { "32", "Rounder" }, { "0", "Off" } });
     }
     /** A number box. The value is stored as a whole number: what is typed times scale (100 for dollars, 10 for hours). */
     private void num(final String key, String label, int def, final int scale) {

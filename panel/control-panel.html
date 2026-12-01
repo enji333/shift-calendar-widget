@@ -369,7 +369,7 @@ const DEF = {
   inc:"", and:"", exc:"", cancel:"show", tz:"Australia/Perth",
   scene:"", scene_pos:"top", scene_h:72, scene_op:100, tfont:"", tyear:0, hh:30, wktint:0, satred:0, grid:0, gridw10:10, numpos:"center",
   x_wkend:"", x_grid:"", x_out:"",
-  scene_ink:0, ink:0, inkbox:"grid", inkw10:9, wobble:4, hatch:"none", stip:0, r_bg:8, r_tile:2, r_ev:0, r_mk:0, x_ink:"",
+  scene_ink:0, ink:0, inkbox:"grid", inkw10:9, wobble:4, hatch:"none", stip:0, r_bg:8, r_tile:2, r_ev:0, r_mk:0, wcr:25, x_ink:"",
   // v3.3: all-day colour set, single-event colours, finer pen controls, fonts per kind of text
   eset_ad:"same", x_set_ad:"", trules:"", scene_off:0,
   rough:1, hang:45, hgap10:46, hwhere:"past", stipon:"wkend", stipd:100, inkev:0,
@@ -1989,6 +1989,8 @@ tab("style", "Style", p => {
     row("Day boxes", slider("r_tile", 0, 24, 1, v => snapR(v) + " dp")),
     row("Event blocks", slider("r_ev", 0, 30, 1, v => v >= 25 ? "pill" : snapR(v) + " dp", 1)),
     row("All-day markers", slider("r_mk", 0, 30, 1, v => v >= 25 ? "pill" : snapR(v) + " dp", 1)),
+    row("Phone's frame", slider("wcr", -1, 40, 1, v => v < 0 ? "phone's own size" : v == 0 ? "off" : v + " dp")),
+    el("p", { class: "note" }, "The phone draws the widget in a frame with round corners and cuts off whatever is underneath. Boxes the frame would cut (only those) get that corner rounded to follow it. 25 dp matches Ben's Samsung; 0 turns it off."),
     el("p", { class: "note" }, "Phones only offer fixed corner sizes (0, 2, 4, 6, 8, 12, 16, 24, pill), so values snap to the nearest. You can also drag the round dots in the preview."));
 });
 
