@@ -6,3 +6,4 @@ android/gen/
 android/obj/
 android/bin/
 *.apk
+__pycache__/
