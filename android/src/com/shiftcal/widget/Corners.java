@@ -100,29 +100,6 @@ final class Corners {
     }
 
     /**
-     * v3.32: the soft shadow under a block whose corner the frame cuts, drawn like the sh*_r*.9.png pictures
-     * (tools/make_shadows.py): the block's shape moved down by {@code liftDp} with radii {@code rCast}, blurred, with the
-     * block's own colour area (radii {@code rFill}, {@code liftDp} shorter) cut out. Alpha only; black when shown.
-     */
-    static Bitmap shadow(float wDp, float hDp, float[] rFill, float[] rCast, float liftDp, float blurDp, float d) {
-        int Wp = Math.max(2, Math.round(wDp * d)), Hp = Math.max(2, Math.round(hDp * d));
-        Bitmap b = Bitmap.createBitmap(Wp, Hp, Bitmap.Config.ALPHA_8);
-        Canvas cv = new Canvas(b);
-        float L = liftDp * d, kx = Wp / wDp, ky = Hp / hDp;
-        float[] rc = new float[8], rf = new float[8];
-        for (int i = 0; i < 8; i += 2) { rc[i] = rCast[i] * kx; rc[i + 1] = rCast[i + 1] * ky; rf[i] = rFill[i] * kx; rf[i + 1] = rFill[i + 1] * ky; }
-        fit(rc, Wp, Hp - L); fit(rf, Wp, Hp - L);
-        Paint pt = new Paint(Paint.ANTI_ALIAS_FLAG); pt.setColor(0xFF000000);
-        float sigma = blurDp * d;   // Skia turns a blur radius r into sigma 0.57735 r + 0.5
-        if (sigma > 0.6f) pt.setMaskFilter(new android.graphics.BlurMaskFilter((sigma - 0.5f) / 0.57735f, android.graphics.BlurMaskFilter.Blur.NORMAL));
-        cv.drawPath(path(0, L, Wp, Hp, rc), pt);
-        Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
-        clear.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
-        cv.drawPath(path(0, 0, Wp, Hp - L, rf), clear);
-        return b;
-    }
-
-    /**
      * For pen linework already drawn square at a cut corner: rubs out what lies outside the new curve (the
      * corner's square, reaching a pen width past the box) and draws the curve in its place.
      * Box and radii in pixels. Only corners with both radii above zero and {@code which[k]} set are touched.

@@ -112,8 +112,8 @@ Hand-inked scene variants (`scene_ink`, `scene_*_ink.xml`: pastel colours, wobbl
 - Extras: a soft shadow under the line, and a dot at the start.
 - Colour: the theme's time-line colour, the text colour, red, white or black.
 
-## v3.32
-Event blocks and all-day markers have a soft shadow underneath, as if they hover a little above the day box. The block's colour (and its pen outline and colour bar) sits 1 dp higher than before inside the same space, and a blurred shadow shows in that 1 dp strip and round the bottom corners. The inside of the block is cut out of the shadow, so the see-through event colour is not darkened. Setting `ev_sh`: 0 off, 1 slight (default: 1 dp lift, 0.5 dp blur, about 40% black), 2 deeper (1.5 dp lift, 0.75 dp blur, about 55%). Phone: Style > Shadow under event blocks; panel: Corners > Shadow. Off for the cartoon look (it has its own shadow) and for blocks thinner than 6 dp. The shadows are 9-patch pictures `res/drawable-xxhdpi/sh{1,2}_r{radius}.9.png` made by `tools/make_shadows.py`, one per corner size; each block picks the one matching its real corner (a short block's corner is at most half its height). Blocks whose corner the phone's rounded frame cuts (v3.30) get their shadow drawn to the frame's curve as well (`Corners.shadow`), so it is never cut off in the corners.
+## v3.33
+Takes out the v3.32 shadow under event blocks and all-day markers (Ben asked for it to be reverted). Everything is as in v3.31; the version number goes up so it installs over v3.32.
 
 ## v3.31
 Fix for v3.30: in a day box that lists its events top to bottom (the usual layout when they don't fit by time of day), the last event block can run right down to the bottom edge, but the widget's size estimate put it a little higher, so its corner wasn't rounded. The last block of a full list is now treated as reaching the bottom, so it follows the rounded corner too (bottom left and bottom right).

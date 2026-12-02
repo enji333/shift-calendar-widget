@@ -190,8 +190,6 @@ public class ShiftWidget extends AppWidgetProvider {
         boolean clash;
         // v3.30: boxes the phone's rounded widget frame would cut off follow its curve instead
         Corners cn; float[] cellBox, chipBox; float ex0, ex1, ey1, eyTop = Float.NaN, bandY = Float.NaN, dens = 1;
-        // v3.32: soft shadow under event blocks and all-day markers (0 off, 1 slight, 2 deeper); chipH = the next block's height in dp
-        int evSh = 1; float chipH = Float.NaN;
     }
 
     static RemoteViews build(Context c, int wid, Bundle opts) {
@@ -252,7 +250,6 @@ public class ShiftWidget extends AppWidgetProvider {
         g.hwhere = p.s("hwhere", "past"); g.stipOn = p.s("stipon", "wkend"); g.stipD = Math.max(0.25f, Math.min(4, p.i("stipd", 100) / 100f));
         g.inkEv = g.ink && p.on("inkev", false);
         g.rTile = Math.max(0, p.i("r_tile", 2)); g.rEv = Math.max(0, p.i("r_ev", 0)); g.rMk = Math.max(0, p.i("r_mk", 0));
-        g.evSh = Math.max(0, Math.min(2, p.i("ev_sh", 1)));
         if (g.ink) g.grid = false;
         final boolean comic = ComicPage.on(p);   // v3.16: the month as a hand-inked comic page
         if (comic) { g.ink = false; g.grid = false; }
@@ -958,8 +955,7 @@ public class ShiftWidget extends AppWidgetProvider {
             m.setTextViewText(R.id.txt, width(g, lines <= 1 ? nbsp(font(g.fontMk, mt)) : font(g.fontMk, mt)));   // cut at the edge, no "…" (v3.27)
             if (g.inkEv || g.toon) { m.setViewVisibility(R.id.mkln, View.VISIBLE); m.setInt(R.id.mkln, "setColorFilter", g.pal.ink); if (dim) m.setInt(R.id.mkln, "setImageAlpha", g.dimA); }
             if (g.toon) m.setImageViewResource(R.id.mkln, R.drawable.toon_box);
-            shadow(g, m, R.id.mksh, new int[] { R.id.mkbg, R.id.mkln }, g.rMk, h - 1, dim ? g.dimA : 255);
-            if (mb != null) frameCut(g, m, R.id.mkbg, R.id.mkln, R.id.mksh, mb, g.rMk, g.inkEv && !g.toon);
+            if (mb != null) frameCut(g, m, R.id.mkbg, R.id.mkln, mb, g.rMk, g.inkEv && !g.toon);
             m.setTextViewTextSize(R.id.txt, DIP, mdp);
             m.setInt(R.id.txt, "setMaxLines", lines);
             row.addView(R.id.row, m);
@@ -1029,7 +1025,6 @@ public class ShiftWidget extends AppWidgetProvider {
         for (int i = 0; i < n; i++) {
             int ml = Math.max(1, (int) Math.floor((h[i] - 0.5f) / g.lineH));
             if (!Float.isNaN(g.eyTop)) g.chipBox = new float[] { g.ex0, g.eyTop + top[i], g.ex1, g.eyTop + top[i] + h[i] };
-            g.chipH = h[i];
             RemoteViews chip = chip(g, timed.get(i), clip(g, text[i], textW(g, cpl * g.tdp * 0.47f + 6), g.tdp, ml), dim);
             chip.setViewLayoutMargin(R.id.chip, RemoteViews.MARGIN_TOP, Math.max(0, top[i] - prev), DIP);
             chip.setViewLayoutHeight(R.id.chip, h[i], DIP);
@@ -1060,7 +1055,6 @@ public class ShiftWidget extends AppWidgetProvider {
                 if (room <= 0) break;
                 if (need > room) maxLines = room;
             }
-            g.chipH = maxLines * g.lineH;
             RemoteViews chip = chip(g, it, clip(g, text, textW(g, cpl * g.tdp * 0.47f + 6), g.tdp, maxLines), dim);
             chip.setViewLayoutMargin(R.id.chip, RemoteViews.MARGIN_TOP, 2, DIP);
             chip.setInt(R.id.txt, "setMaxLines", maxLines);
@@ -1107,52 +1101,18 @@ public class ShiftWidget extends AppWidgetProvider {
         chip.setTextViewTextSize(R.id.txt, DIP, g.tdp);
         if (g.barW <= 0) { chip.setViewVisibility(R.id.bar, View.GONE); if (g.inkEv || g.toon) { int pd = Math.round(2 * g.c.getResources().getDisplayMetrics().density); chip.setViewPadding(R.id.chip_in, pd, 0, 0, 0); } }
         else if (g.barW != 3) chip.setViewLayoutWidth(R.id.bar, g.barW, DIP);
-        float hh = Float.isNaN(g.chipH) ? g.lineH + 2 : g.chipH; g.chipH = Float.NaN;
-        if (g.evPct > 0 || g.inkEv) shadow(g, chip, R.id.chipsh, new int[] { R.id.chipbg, R.id.chipln, R.id.bar }, g.rEv, hh, a);
         float[] box = g.chipBox; g.chipBox = null;
         chipCorner(g, chip, box);
         return chip;
-    }
-
-    /** v3.32: how far a block's colour is lifted off the bottom of its space so its shadow shows underneath, in dp; 0 = no shadow.
-     *  Off for the cartoon look (it has its own offset shadow) and for thin strips, where there is no room. */
-    static float lift(G g, float hDp) { return g.evSh <= 0 || g.toon || hDp < 6 ? 0 : g.evSh == 1 ? 1f : 1.5f; }
-    /** Blur of the shadow in dp (sharper for "slight"). Matches tools/make_shadows.py. */
-    static float shBlur(G g) { return g.evSh == 1 ? 0.5f : 0.75f; }
-    static final int[] SH_R = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24 };
-    static final int[] SH1 = { R.drawable.sh1_r0, R.drawable.sh1_r1, R.drawable.sh1_r2, R.drawable.sh1_r3, R.drawable.sh1_r4, R.drawable.sh1_r5, R.drawable.sh1_r6,
-        R.drawable.sh1_r7, R.drawable.sh1_r8, R.drawable.sh1_r10, R.drawable.sh1_r12, R.drawable.sh1_r14, R.drawable.sh1_r16, R.drawable.sh1_r20, R.drawable.sh1_r24 };
-    static final int[] SH2 = { R.drawable.sh2_r0, R.drawable.sh2_r1, R.drawable.sh2_r2, R.drawable.sh2_r3, R.drawable.sh2_r4, R.drawable.sh2_r5, R.drawable.sh2_r6,
-        R.drawable.sh2_r7, R.drawable.sh2_r8, R.drawable.sh2_r10, R.drawable.sh2_r12, R.drawable.sh2_r14, R.drawable.sh2_r16, R.drawable.sh2_r20, R.drawable.sh2_r24 };
-    /**
-     * v3.32: a soft shadow under a block (event or all-day marker), as if it hovers a little above the day box. The block's colour,
-     * pen outline and colour bar move up by the lift, and a shadow picture fills the block's space underneath with the inside cut out,
-     * so the see-through event colour is not darkened. The picture is the one whose corner matches the block's real corner
-     * (a short block's corner is at most half its height). {@code a} below 255 fades it with the block.
-     */
-    private static void shadow(G g, RemoteViews v, int shId, int[] lifted, float rDp, float hDp, int a) {
-        float L = lift(g, hDp);
-        if (L <= 0) return;
-        int ri = 0;
-        for (int i = 0; i < Look.RADII.length; i++) if (Math.abs(Look.RADII[i] - rDp) < Math.abs(Look.RADII[ri] - rDp)) ri = i;
-        float r = rDp >= 25 ? 99 : Look.RADII[ri];             // the corner the block's own shape drawable draws (Look.rr)
-        r = Math.min(r, Math.max(0, (hDp - L) / 2f));
-        int best = 0;
-        for (int i = 0; i < SH_R.length; i++) if (Math.abs(SH_R[i] - r) < Math.abs(SH_R[best] - r)) best = i;
-        v.setViewVisibility(shId, View.VISIBLE);
-        v.setImageViewResource(shId, (g.evSh == 1 ? SH1 : SH2)[best]);
-        v.setInt(shId, "setImageAlpha", Math.round((g.evSh == 1 ? 105 : 150) * Math.max(0, Math.min(255, a)) / 255f));
-        for (int id : lifted) v.setViewLayoutMargin(id, RemoteViews.MARGIN_BOTTOM, L, DIP);
     }
     /** v3.30: an event block the widget's rounded frame would cut takes the frame's curve (fill, pen outline and colour bar). */
     private static void chipCorner(G g, RemoteViews chip, float[] box) {
         if (box != null) box[3] = Math.min(box[3], g.ey1);   // the event area ends at the box's inner edge
         if (box != null && box[3] - box[1] > 2) {
-            frameCut(g, chip, R.id.chipbg, R.id.chipln, (g.evPct > 0 || g.inkEv) ? R.id.chipsh : 0, box, g.rEv, g.inkEv && !g.toon);
+            frameCut(g, chip, R.id.chipbg, R.id.chipln, box, g.rEv, g.inkEv && !g.toon);
             if (g.barW > 0) {   // the colour bar down the left side follows the curve too
                 try {
-                    float L = (g.evPct > 0 || g.inkEv) ? lift(g, box[3] - box[1]) : 0;
-                    float[] bb = { box[0], box[1], box[0] + g.barW, box[3] - L };
+                    float[] bb = { box[0], box[1], box[0] + g.barW, box[3] };
                     float[] rb = g.cn.radii(bb[0], bb[1], bb[2], bb[3], Corners.base(g.rEv, bb[2] - bb[0], bb[3] - bb[1]));
                     if (rb != null) chip.setImageViewBitmap(R.id.bar, Corners.shape(bb[2] - bb[0], bb[3] - bb[1], rb, g.dens));
                 } catch (Throwable t) { Prefs.logCrash(g.c, t); }
@@ -1164,24 +1124,14 @@ public class ShiftWidget extends AppWidgetProvider {
      * v3.30: when the widget's rounded frame would cut this block (event or all-day marker), its fill takes the
      * frame's curve, and so does its pen outline. Blocks the frame does not reach are left alone.
      */
-    private static void frameCut(G g, RemoteViews v, int bgId, int lnId, int shId, float[] box, float rDp, boolean pen) {
+    private static void frameCut(G g, RemoteViews v, int bgId, int lnId, float[] box, float rDp, boolean pen) {
         if (g.cn == null || !g.cn.near(box[0], box[1], box[2], box[3])) return;
         try {
-            // v3.32: with the shadow on, the colour sits the lift higher and the shadow fills the bottom of the space
-            float L = shId != 0 ? lift(g, box[3] - box[1]) : 0;
-            float w = box[2] - box[0], h = box[3] - box[1] - L, b0 = Corners.base(rDp, w, h);
-            float[] rr = g.cn.radii(box[0], box[1], box[2], box[3] - L, b0);
-            if (rr != null) {
-                v.setImageViewBitmap(bgId, Corners.shape(w, h, rr, g.dens));
-                if (pen) v.setImageViewBitmap(lnId, penOutline(g, w, h, rr, b0, (long) (box[0] * 131 + box[1] * 17)));
-            }
-            if (L > 0) {   // the shadow reaches the bottom of the space, so it gets the frame's curve there too and is never cut off
-                float[] rs = g.cn.radii(box[0], box[1] + L, box[2], box[3], Corners.base(rDp, w, h));
-                if (rs != null || rr != null) {
-                    float[] plain = { b0, b0, b0, b0, b0, b0, b0, b0 };
-                    v.setImageViewBitmap(shId, Corners.shadow(w, h + L, rr != null ? rr : plain, rs != null ? rs : plain, L, shBlur(g), g.dens));
-                }
-            }
+            float w = box[2] - box[0], h = box[3] - box[1], b0 = Corners.base(rDp, w, h);
+            float[] rr = g.cn.radii(box[0], box[1], box[2], box[3], b0);
+            if (rr == null) return;
+            v.setImageViewBitmap(bgId, Corners.shape(w, h, rr, g.dens));
+            if (pen) v.setImageViewBitmap(lnId, penOutline(g, w, h, rr, b0, (long) (box[0] * 131 + box[1] * 17)));
         } catch (Throwable t) { Prefs.logCrash(g.c, t); }
     }
     /** A thin pen outline for a block, like the ink_box picture, with its cut corners drawn round. Alpha only, tinted with the ink colour. */
@@ -1366,7 +1316,6 @@ public class ShiftWidget extends AppWidgetProvider {
         float lh = g.lineH * fz;
         int ml = Math.max(1, (int) Math.floor((h - 0.5f) / lh));
         if (!Float.isNaN(g.eyTop)) g.chipBox = new float[] { g.ex0 + left, g.eyTop + top, g.ex1, g.eyTop + top + h };
-        g.chipH = h;
         RemoteViews chip = chip(g, it, clip(g, text, textW(g, w), g.tdp * fz, ml), Math.round(lerp(255, g.dimA, fin)));
         chip.setTextViewTextSize(R.id.txt, DIP, g.tdp * fz);
         chip.setViewLayoutMargin(R.id.chip, RemoteViews.MARGIN_TOP, Math.max(0, top), DIP);

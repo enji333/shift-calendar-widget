@@ -369,7 +369,7 @@ const DEF = {
   inc:"", and:"", exc:"", cancel:"show", tz:"Australia/Perth",
   scene:"", scene_pos:"top", scene_h:72, scene_op:100, tfont:"", tyear:0, hh:30, wktint:0, satred:0, grid:0, gridw10:10, numpos:"center",
   x_wkend:"", x_grid:"", x_out:"",
-  scene_ink:0, ink:0, inkbox:"grid", inkw10:9, wobble:4, hatch:"none", stip:0, r_bg:8, r_tile:2, r_ev:0, r_mk:0, wcr:25, ev_sh:1, x_ink:"",
+  scene_ink:0, ink:0, inkbox:"grid", inkw10:9, wobble:4, hatch:"none", stip:0, r_bg:8, r_tile:2, r_ev:0, r_mk:0, wcr:25, x_ink:"",
   // v3.3: all-day colour set, single-event colours, finer pen controls, fonts per kind of text
   eset_ad:"same", x_set_ad:"", trules:"", scene_off:0,
   rough:1, hang:45, hgap10:46, hwhere:"past", stipon:"wkend", stipd:100, inkev:0,
@@ -658,7 +658,6 @@ function render() {
   g.rTile = snapR(num("r_tile")); g.rEv = snapR(num("r_ev")); g.rMk = snapR(num("r_mk"));
   g.inkEv = g.ink && on("inkev"); g.fMk = fontOf(S.f_mk); g.fNum = S.f_num ? fontOf(S.f_num) : (S.font ? g.font : FONTS[""]); g.fDow = S.f_dow ? fontOf(S.f_dow) : (S.font ? g.font : FONTS[""]);
   g.fx = fxOf(P); g.numFx = g.fx && on("teffn") ? (g.fx.eff === "badge" ? (g.fx.jit ? Object.assign({}, g.fx, { eff: "none" }) : null) : g.fx) : null; g.toon = on("toon");
-  g.evSh = g.toon ? 0 : clamp(num("ev_sh"), 0, 2);   // v3.32 shadow under events (the cartoon look has its own)
   if (g.numFx && !S.f_num && S.tfont) g.fNum = fontOf(S.tfont);   // as the phone: with an effect, dates and weekday names use the title font
   if (g.fx && on("teffw") && !S.f_dow && S.tfont) g.fDow = fontOf(S.tfont);
   g.evLs = ((clamp(num("evsx"), 70, 140) / 100 - 1) * .45) + "em";
@@ -1149,7 +1148,7 @@ function bandRow(g, marks, h, dim) {
     if (!g.P.mkAuto) fg = dim ? rgba(g.P.mkText, Math.max(0xB3, g.dimA)) : g.P.mkText;
     else fg = lum(it.color) > .62 ? (dim ? rgba("#101410", Math.max(0xB3, g.dimA)) : "#101410") : (dim ? rgba("#FFFFFF", Math.max(0xB3, g.dimA)) : "#FFFFFF");
     let t = it.title ? display(it.title, g.keys, true) : "(no title)"; if (g.upper) t = t.toUpperCase();
-    row.append(el("div", { class: "w-txt w-mk", title: "Click to colour", onclick: ev => colourPop(ev, it), "data-sz": "mdp10", style: { fontFamily: g.fMk.css, fontWeight: g.fMk.w || 400, fontVariant: g.fMk.fv || "normal", letterSpacing: g.evLs, cursor: "pointer", borderRadius: g.rMk + "px", flex: "1", minWidth: 0, margin: "0 .5px", padding: "0 1px 0 2px", background: rgba(it.color, dim ? g.dimA : 255), boxShadow: evShadow(g, dim ? g.dimA : null), color: fg, fontSize: g.mdp + "px", lineHeight: (h - 1) + "px", whiteSpace: "nowrap", textOverflow: "clip" } }, t));
+    row.append(el("div", { class: "w-txt w-mk", title: "Click to colour", onclick: ev => colourPop(ev, it), "data-sz": "mdp10", style: { fontFamily: g.fMk.css, fontWeight: g.fMk.w || 400, fontVariant: g.fMk.fv || "normal", letterSpacing: g.evLs, cursor: "pointer", borderRadius: g.rMk + "px", flex: "1", minWidth: 0, margin: "0 .5px", padding: "0 1px 0 2px", background: rgba(it.color, dim ? g.dimA : 255), color: fg, fontSize: g.mdp + "px", lineHeight: (h - 1) + "px", whiteSpace: "nowrap", textOverflow: "clip" } }, t));
   }
   return row;
 }
@@ -1193,12 +1192,9 @@ function hlEnd(g, t) {
     if (hit && (t.length === k.length || !/[\p{L}\p{N}]/u.test(t[k.length]))) return k.length; }
   return 0;
 }
-// v3.32: soft shadow under a block, as the phone (ShiftWidget.shadow): lifted 1 or 1.5 dp, blurred, never under the see-through colour
-function evShadow(g, dimA) { if (!g.evSh) return "none"; const L = g.evSh === 1 ? 1 : 1.5, b = g.evSh === 1 ? 1 : 1.5, a = (g.evSh === 1 ? .39 : .56) * (dimA == null ? 1 : dimA / 255);
-  return `0 ${L}px ${b}px rgba(0,0,0,${a.toFixed(3)})`; }
 function chip(g, it, lab, dim) {
   const fg = inv(g, it) ? "#101410" : g.P.evText;
-  const ch = el("div", { class: "w-chip", title: "Click to colour", onclick: ev => colourPop(ev, it), style: { cursor: "pointer", letterSpacing: g.evLs, display: "flex", flex: "0 0 auto", borderRadius: g.rEv + "px", background: rgba(it.color, Math.round(g.evPct * 2.55 * (dim ? g.dimA / 255 : 1))), overflow: "hidden", boxShadow: g.evPct > 0 || g.inkEv ? evShadow(g, dim ? g.dimA : null) : "none" } });
+  const ch = el("div", { class: "w-chip", title: "Click to colour", onclick: ev => colourPop(ev, it), style: { cursor: "pointer", letterSpacing: g.evLs, display: "flex", flex: "0 0 auto", borderRadius: g.rEv + "px", background: rgba(it.color, Math.round(g.evPct * 2.55 * (dim ? g.dimA / 255 : 1))), overflow: "hidden" } });
   if (g.barW > 0) ch.append(el("div", { style: { width: g.barW + "px", flex: "0 0 auto", background: rgba(it.color, dim ? g.dimA : 255) } }));
   const tx = el("div", { class: "w-txt", "data-sz": "tdp10", style: { flex: "1", minWidth: 0, padding: "0 1px 0 2px", color: dim ? rgba(fg, g.dimA) : fg, fontSize: g.tdp + "px", lineHeight: (g.tdp * 1.17) + "px" } });
   tx.innerHTML = lab.html; ch.append(tx); ch._tx = tx;
@@ -1993,7 +1989,6 @@ tab("style", "Style", p => {
     row("Day boxes", slider("r_tile", 0, 24, 1, v => snapR(v) + " dp")),
     row("Event blocks", slider("r_ev", 0, 30, 1, v => v >= 25 ? "pill" : snapR(v) + " dp", 1)),
     row("All-day markers", slider("r_mk", 0, 30, 1, v => v >= 25 ? "pill" : snapR(v) + " dp", 1)),
-    row("Shadow", seg("ev_sh", [[0, "Off"], [1, "Slight"], [2, "Deeper"]], () => build()), "A soft shadow under each event block and all-day marker, as if it hovers a little above the day."),
     row("Phone's frame", slider("wcr", -1, 40, 1, v => v < 0 ? "phone's own size" : v == 0 ? "off" : v + " dp")),
     el("p", { class: "note" }, "The phone draws the widget in a frame with round corners and cuts off whatever is underneath. Boxes the frame would cut (only those) get that corner rounded to follow it. 25 dp matches Ben's Samsung; 0 turns it off."),
     el("p", { class: "note" }, "Phones only offer fixed corner sizes (0, 2, 4, 6, 8, 12, 16, 24, pill), so values snap to the nearest. You can also drag the round dots in the preview."));

@@ -905,8 +905,6 @@ public class SettingsActivity extends Activity {
         radioInt("r_tile", p.i("r_tile", 2), new String[][] { { "0", "Square" }, { "2", "Slight" }, { "6", "Soft" }, { "12", "Round" } });
         sub("Event blocks");
         radioInt("r_ev", p.i("r_ev", 0), new String[][] { { "0", "Square" }, { "4", "Soft" }, { "8", "Round" }, { "99", "Pill" } });
-        sub("Shadow under event blocks and all-day markers (looks lifted off the day)");
-        radioInt("ev_sh", p.i("ev_sh", 1), new String[][] { { "0", "Off" }, { "1", "Slight" }, { "2", "Deeper" } });
         sub("All-day markers");
         radioInt("r_mk", p.i("r_mk", 0), new String[][] { { "0", "Square" }, { "4", "Soft" }, { "8", "Round" }, { "99", "Pill" } });
         sub("Boxes the phone's round frame cuts off");

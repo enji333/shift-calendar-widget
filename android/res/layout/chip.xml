@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/chip" android:layout_width="match_parent" android:layout_height="wrap_content">
-    <!-- v3.32: soft shadow under the block, so it looks lifted a little off the day box (hidden when off) -->
-    <ImageView android:id="@+id/chipsh" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:scaleType="fitXY" android:visibility="gone" />
     <ImageView android:id="@+id/chipbg" android:layout_width="match_parent" android:layout_height="match_parent"
         android:src="@drawable/rr_0" android:scaleType="fitXY" />
     <LinearLayout android:id="@+id/chip_in" android:layout_width="match_parent" android:layout_height="match_parent"
